@@ -6,17 +6,19 @@
 
 ## Installation
 
-FeedSpace ist ein eigenständiges Programm – kein Browser, kein Server nötig.
+FeedSpace ist ein eigenständiges Programm – kein Browser, kein Server nötig. Die aktuelle Version gibt es unter **[Releases](https://github.com/Chrisski333/FeedSpace/releases/latest)**.
 
 | System | Datei | |
 | --- | --- | --- |
-| **Windows** | `FeedSpace-…-Setup-x64.exe` | Installer (Startmenü- und Desktop-Verknüpfung) |
+| **Windows** | `FeedSpace-…-Setup.exe` | Installer für Intel/AMD und ARM (Startmenü- und Desktop-Verknüpfung) |
 | | `FeedSpace-…-Portable.exe` | ohne Installation, direkt starten |
 | **macOS** | `FeedSpace-…-mac-universal.dmg` | für Apple Silicon und Intel |
-| **Linux** | `FeedSpace-…-linux-x86_64.AppImage` | ausführbar machen und starten |
-| | `FeedSpace-…-linux-amd64.deb` | für Debian, Ubuntu, Mint … |
+| **Linux** | `FeedSpace-…-linux-x86_64.AppImage` | alle Distributionen: ausführbar machen und starten (aktualisiert sich selbst) |
+| | `FeedSpace-…-linux-amd64.deb` | Debian, Ubuntu, Linux Mint …: `sudo apt install ./FeedSpace-…-linux-amd64.deb` |
+| | `FeedSpace-…-linux-x86_64.rpm` | Fedora: `sudo dnf install ./FeedSpace-…rpm` · openSUSE: `sudo zypper install ./FeedSpace-…rpm` |
+| | `FeedSpace-…-linux-x64.pkg.tar.xz` | Arch Linux, CachyOS, Manjaro, EndeavourOS: `sudo pacman -U FeedSpace-…pkg.tar.xz` |
 
-Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-Apps bauen“): bei jedem Push unter **Actions → letzter Lauf → Artifacts**, bei einem Versions-Tag (`v0.1.0`) zusätzlich als **Release**.
+Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-Apps bauen“). Jeder Stand auf `main` erscheint als Release `v0.1.<Build-Nummer>`; daraus holt sich FeedSpace auch seine automatischen Updates. Aufbewahrt werden nur die aktuelle Version und die unmittelbare Vorversion – ältere Releases und Builds löscht der Workflow automatisch.
 
 > Die Builds sind nicht mit einem kostenpflichtigen Zertifikat signiert (macOS: Ad-hoc-Signatur). Deshalb warnt das System beim ersten Start:
 > - **Windows:** „Der Computer wurde durch Windows geschützt“ → *Weitere Informationen → Trotzdem ausführen*.

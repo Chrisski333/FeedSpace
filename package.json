@@ -143,14 +143,26 @@
     "linux": {
       "target": [
         "AppImage",
-        "deb"
+        "deb",
+        "rpm",
+        "pacman"
       ],
       "category": "Network;InstantMessaging;News",
       "icon": "build/icon.png",
       "maintainer": "FeedSpace",
-      "synopsis": "Bluesky, Mastodon, Pixelfed & RSS in einer App",
-      "description": "Ein gemeinsamer Desktop-Client für Bluesky (AT Protocol), Mastodon, Pixelfed und weitere ActivityPub-Server sowie RSS-Feeds.",
+      "synopsis": "Soziale Netzwerke und RSS in einer App",
+      "description": "Ein gemeinsamer Desktop-Client für Bluesky, Spark, Skylight, Mastodon, Pixelfed, Misskey, Lemmy, PieFed, PeerTube und weitere ActivityPub-Server sowie RSS-Feeds.",
+      "vendor": "FeedSpace",
       "syncDesktopName": true
+    },
+    "rpm": {
+      "packageCategory": "Applications/Internet"
+    },
+    "pacman": {
+      "artifactName": "${productName}-${version}-linux-${arch}.pkg.tar.xz",
+      "depends": ["gtk3", "nss", "alsa-lib", "libxss", "libxtst", "libnotify", "xdg-utils", "at-spi2-core", "util-linux-libs"],
+      "synopsis": "Soziale Netzwerke und RSS in einer App – Bluesky, Mastodon, Misskey, Lemmy, PeerTube u. v. m.",
+      "description": ""
     }
   },
   "desktopName": "feedspace.desktop",

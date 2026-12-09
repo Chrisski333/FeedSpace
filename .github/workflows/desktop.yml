@@ -41,6 +41,10 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm ci
 
+      - name: Werkzeuge für .rpm- und Arch-Pakete (Linux)
+        if: matrix.name == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q rpm libarchive-tools
+
       - name: Tests
         run: npm test
 
@@ -117,13 +121,17 @@ jobs:
           make_latest: true
           body: |
             Automatisch gebaut aus ${{ github.sha }}.
-            Windows: Setup-…exe · macOS: .dmg (Intel und Apple Silicon) · Linux: .AppImage oder .deb
+            **Windows:** `Setup.exe` (Intel/AMD und ARM), Portable-Version oder ZIP
+            **macOS:** `.dmg` (Intel und Apple Silicon)
+            **Linux:** `.AppImage` (alle Distributionen) · `.deb` (Debian, Ubuntu, Mint) · `.rpm` (Fedora, openSUSE) · `.pkg.tar.xz` (Arch, CachyOS, Manjaro: `sudo pacman -U …`)
           files: |
             release/*.exe
             release/*.dmg
             release/*.zip
             release/*.AppImage
             release/*.deb
+            release/*.rpm
+            release/*.pkg.tar.xz
             release/*.blockmap
             release/latest*.yml
 
@@ -208,3 +216,36 @@ jobs:
           ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i feedspace || echo "keine Absturzberichte"
           for f in ~/Library/Logs/DiagnosticReports/*FeedSpace*; do [ -f "$f" ] && { echo "=== $f"; head -120 "$f"; }; done
           log show --last 15m --style compact --predicate 'process CONTAINS[c] "feedspace" OR eventMessage CONTAINS[c] "feedspace"' 2>/dev/null | tail -150 || true
+
+  # Aufräumen: Nur der aktuelle Build und die unmittelbare Vorversion bleiben erhalten.
+  # Ältere Releases (samt Tag), Build-Dateien und Läufe dieses Workflows werden gelöscht.
+  aufraeumen:
+    name: Alte Versionen löschen
+    needs: build
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      KEEP: 2
+    steps:
+      - name: Ältere Releases und Tags löschen
+        run: |
+          gh api "repos/$REPO/releases?per_page=100" --jq 'sort_by(.created_at) | reverse | .[] | "\(.id) \(.tag_name)"' \
+            | tail -n +$((KEEP + 1)) | while read -r id tag; do
+              echo "Lösche Release $tag"
+              gh api -X DELETE "repos/$REPO/releases/$id"
+              gh api -X DELETE "repos/$REPO/git/refs/tags/$tag" || true
+            done
+
+      - name: Ältere Build-Läufe samt Build-Dateien löschen
+        run: |
+          # Abgeschlossene Läufe dieses Workflows, neueste zuerst; der laufende Lauf zählt als aktueller Build
+          gh api "repos/$REPO/actions/workflows/desktop.yml/runs?status=completed&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.run_number)"' \
+            | grep -v "^${{ github.run_id }} " | tail -n +$KEEP | while read -r id num; do
+              echo "Lösche Lauf #$num"
+              gh api -X DELETE "repos/$REPO/actions/runs/$id" || true
+            done
