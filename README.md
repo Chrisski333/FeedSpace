@@ -51,7 +51,7 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 ### Gemeinsamer Feed („Mixe“)
 - **„Alles“**: Startseiten aller Konten + alle RSS-Feeds in **einem chronologischen Feed**.
 - **Eigene Kombinationen**: beliebige Auswahl aus Konto-Feeds (Startseite, Lokal, Föderiert, Listen, Bluesky-Custom-Feeds, gefolgte Hashtags, Lesezeichen …) und RSS-Feeds; Filter für Reposts, Antworten und „nur Medien“.
-- **Einzelne Konten** als eigene Tabs – wie die Feed-Tabs bei Bluesky.
+- **Einzelne Konten** als eigene Tabs – wie die Feed-Tabs bei Bluesky. Die Reihenfolge der Tabs auf der Startseite und der Konten in der Seitenleiste lässt sich per **Drag-and-Drop** ändern.
 - Korrekte Sortierung über Seitengrenzen hinweg (K-Wege-Merge), **Duplikate** über mehrere Konten werden zusammengefasst, Fehler einzelner Quellen blockieren den Rest nicht, Hinweis auf **neue Beiträge**.
 
 ### Lesen & Interagieren

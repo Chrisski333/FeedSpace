@@ -130,7 +130,7 @@ export function NotFoundPage() {
   return (
     <>
       <PageHeader back title="Nicht gefunden" />
-      <Empty title="Diese Seite gibt es nicht" icon="orbit">
+      <Empty title="Diese Seite gibt es nicht" icon="compass">
         <Link to="/" className="btn primary">
           Zur Startseite
         </Link>

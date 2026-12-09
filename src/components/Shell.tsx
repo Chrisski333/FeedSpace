@@ -12,6 +12,7 @@ import { getClient } from '../api/registry';
 import { compactNumber } from '../lib/time';
 import { profilePath, tagPath } from '../lib/routes';
 import { requestFeedRefresh } from '../lib/feedEvents';
+import { useDragSort } from '../lib/dragSort';
 import { Avatar, Sparkline } from './ui';
 
 interface NavItem {
@@ -85,18 +86,35 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 function AccountStack({ onNavigate }: { onNavigate?: () => void }) {
   const accounts = useAccounts((s) => s.accounts);
+  const reorder = useAccounts((s) => s.reorder);
+  // Reihenfolge per Drag-and-Drop ändern
+  const sort = useDragSort(
+    accounts.map((a) => a.id),
+    reorder,
+    'y',
+  );
   return (
     <div className="nav-accounts">
-      {accounts.map((a) => (
-        <Link key={a.id} to={profilePath(a.id, a.protocol === 'atproto' ? a.userId : a.userId)} className="navlink" onClick={onNavigate} title={`@${a.handle}`}>
-          <Avatar src={a.avatar} name={a.displayName} size={32} network={networkOf(a)} />
-          <span className="label ellipsis" style={{ fontSize: '.9rem', minWidth: 0 }}>
-            <span className="bold">{a.displayName}</span>
-            <br />
-            <span className="muted small">@{a.handle}</span>
-          </span>
-        </Link>
-      ))}
+      {accounts.map((a) => {
+        const { className: dnd, ...drag } = sort.itemProps(a.id);
+        return (
+          <Link
+            key={a.id}
+            to={profilePath(a.id, a.userId)}
+            className={`navlink${dnd ? ' ' + dnd : ''}`}
+            onClick={onNavigate}
+            title={`@${a.handle} · zum Umsortieren ziehen`}
+            {...drag}
+          >
+            <Avatar src={a.avatar} name={a.displayName} size={32} network={networkOf(a)} />
+            <span className="label ellipsis" style={{ fontSize: '.9rem', minWidth: 0 }}>
+              <span className="bold">{a.displayName}</span>
+              <br />
+              <span className="muted small">@{a.handle}</span>
+            </span>
+          </Link>
+        );
+      })}
       <Link to="/accounts/add" className="navlink" onClick={onNavigate} title="Konto hinzufügen">
         <Icon name="user-plus" />
         <span className="label">Konto hinzufügen</span>
@@ -246,7 +264,7 @@ function MyFeeds() {
     <div className="side-card">
       <h3>Meine Feeds</h3>
       <Link to="/" className="side-link">
-        <Icon name="galaxy" /> Alles zusammen
+        <Icon name="all-feeds" /> Alles zusammen
       </Link>
       {mixes.map((m) => (
         <Link key={m.id} to={`/mix/${m.id}`} className="side-link">

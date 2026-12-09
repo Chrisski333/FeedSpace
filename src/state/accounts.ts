@@ -8,6 +8,8 @@ interface AccountsStore {
   update: (id: string, patch: Partial<Account>) => void;
   remove: (id: string) => void;
   move: (id: string, dir: -1 | 1) => void;
+  /** Neue Reihenfolge (per Drag-and-Drop) */
+  reorder: (ids: string[]) => void;
 }
 
 export const useAccounts = create<AccountsStore>()(
@@ -25,6 +27,8 @@ export const useAccounts = create<AccountsStore>()(
         }),
       update: (id, patch) => set((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
       remove: (id) => set((s) => ({ accounts: s.accounts.filter((a) => a.id !== id) })),
+      reorder: (ids) =>
+        set((s) => ({ accounts: ids.map((id) => s.accounts.find((a) => a.id === id)).filter((a): a is Account => !!a).concat(s.accounts.filter((a) => !ids.includes(a.id))) })),
       move: (id, dir) =>
         set((s) => {
           const i = s.accounts.findIndex((a) => a.id === id);

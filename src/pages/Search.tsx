@@ -101,7 +101,7 @@ export function SearchPage() {
         {accounts.length > 1 && (
           <div className="chips scroll" style={{ paddingTop: 0 }}>
             <button className={`chip${all ? ' active' : ''}`} onClick={() => set({ account: 'all' })}>
-              <Icon name="galaxy" size={16} /> Alle Konten
+              <Icon name="all-accounts" size={16} /> Alle Konten
             </button>
             {accounts.map((a) => (
               <button key={a.id} className={`chip${!all && a.id === accountId ? ' active' : ''}`} onClick={() => set({ account: a.id, type: kind === 'feeds' && !hasFeedSearch(a) ? 'top' : kind })}>

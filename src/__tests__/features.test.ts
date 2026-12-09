@@ -73,3 +73,18 @@ describe('Suche über alle Konten', () => {
     vi.doUnmock('../api/registry');
   });
 });
+
+describe('Sortieren per Drag-and-Drop', () => {
+  it('sortiert ein Element vor oder hinter ein anderes', async () => {
+    const { moveId } = await import('../lib/dragSort');
+    expect(moveId(['a', 'b', 'c', 'd'], 'a', 'c', false)).toEqual(['b', 'a', 'c', 'd']);
+    expect(moveId(['a', 'b', 'c', 'd'], 'a', 'c', true)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveId(['a', 'b', 'c', 'd'], 'd', 'a', false)).toEqual(['d', 'a', 'b', 'c']);
+    expect(moveId(['a', 'b'], 'a', 'a', true)).toEqual(['a', 'b']);
+  });
+  it('ordnet Tabs nach gespeicherter Reihenfolge, neue hinten', async () => {
+    const { sortByOrder } = await import('../state/mixes');
+    const tabs = ['all', 'mix1', 'acc:x', 'acc:y'].map((id) => ({ id }));
+    expect(sortByOrder(tabs, ['acc:y', 'all']).map((t) => t.id)).toEqual(['acc:y', 'all', 'mix1', 'acc:x']);
+  });
+});

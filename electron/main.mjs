@@ -238,7 +238,7 @@ ipcMain.handle('oauth:authorize', (_event, { authUrl, redirectUri }) => {
       modal: false,
       title: 'Anmelden – FeedSpace',
       autoHideMenuBar: true,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#161e2e' : '#ffffff',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1422' : '#ffffff',
       webPreferences: { session: authSession, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
     let done = false;
@@ -493,7 +493,7 @@ async function createWindow() {
     show: false,
     title: 'FeedSpace',
     icon: iconPath(),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161e2e' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1422' : '#ffffff',
     autoHideMenuBar: false,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),

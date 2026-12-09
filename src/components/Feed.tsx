@@ -351,7 +351,7 @@ export function FeedView({
         </div>
       ))}
       {!loading && !error && done && posts.length === 0 && (
-        <Empty title={emptyTitle} icon="galaxy">
+        <Empty title={emptyTitle} icon="all-feeds">
           {emptyText && <p>{emptyText}</p>}
         </Empty>
       )}

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Icon } from '../icons/Icon';
 import { useAccounts } from '../state/accounts';
 import { useRss } from '../state/rss';
-import { ALL_MIX_ID, useMixes, type Mix } from '../state/mixes';
+import { ALL_MIX_ID, sortByOrder, useMixes, type Mix } from '../state/mixes';
 import { useSettings } from '../state/settings';
 import { FeedView, resolveMixSources, toMergeSource } from '../components/Feed';
 import { Avatar, PageHeader, SettingRow, Switch, Tabs, useMenu, type TabDef } from '../components/ui';
@@ -20,7 +20,7 @@ export function useAllMix(): Mix {
   return {
     id: ALL_MIX_ID,
     name: 'Alles',
-    icon: 'galaxy',
+    icon: 'all-feeds',
     sources: [],
     includeAllAccounts: true,
     includeAllRss: true,
@@ -73,7 +73,9 @@ export function HomePage() {
   const accountIds = accounts.map((a) => a.id);
   const rssIds = rssFeeds.map((f) => f.id);
 
-  const tabs: TabDef[] = [
+  const tabOrder = useMixes((s) => s.tabOrder);
+  const setTabOrder = useMixes((s) => s.setTabOrder);
+  const unsortedTabs: TabDef[] = [
     { id: ALL_MIX_ID, label: 'Alles', to: '/' },
     ...mixes.filter((m) => !hiddenTabs.includes(m.id)).map((m) => ({ id: m.id, label: m.name, to: `/mix/${m.id}` })),
     ...accounts
@@ -83,7 +85,8 @@ export function HomePage() {
         const clash = accounts.filter((x) => x.handle.split(/[@.]/)[0] === short && networkOf(x) === networkOf(a)).length > 1;
         return { id: `acc:${a.id}`, label: clash ? a.handle : short, to: `/home/${a.id}`, color: a.color, icon: NETWORK_ICON[networkOf(a)], title: `@${a.handle}` };
       }),
-  ];
+  ];  const tabs = sortByOrder(unsortedTabs, tabOrder);
+
 
   const sources = useMemo(() => {
     if (accountId) return [toMergeSource({ type: 'account', accountId, feedId: 'home' })];
@@ -128,7 +131,7 @@ export function HomePage() {
           </button>
         }
       >
-        {!noContent && <Tabs tabs={tabs} active={active} />}
+        {!noContent && <Tabs tabs={tabs} active={active} onReorder={setTabOrder} />}
       </PageHeader>
       {noContent ? (
         <Welcome />

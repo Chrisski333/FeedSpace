@@ -33,36 +33,6 @@ function gear(): string {
   return `<path d="M${pts.join('L')}Z"/><circle cx="12" cy="12" r="3"/>`;
 }
 
-/**
- * Stilisierte Spiralgalaxie (Symbol für „Alles“): zwei logarithmisch aufgeweitete
- * Spiralarme auf einer geneigten Scheibe mit leuchtendem Kern.
- */
-function spiralGalaxy(): string {
-  const tilt = (-28 * Math.PI) / 180;
-  const flatten = 0.6;
-  const arms: string[] = [];
-  for (const offset of [0, Math.PI]) {
-    const pts: string[] = [];
-    const n = 30;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const th = offset + t * Math.PI * 1.3;
-      const r = 1.9 + 8 * Math.pow(t, 1.25);
-      const x = r * Math.cos(th);
-      const y = r * Math.sin(th) * flatten;
-      const px = 12 + x * Math.cos(tilt) - y * Math.sin(tilt);
-      const py = 12 + x * Math.sin(tilt) + y * Math.cos(tilt);
-      pts.push(`${px.toFixed(2)} ${py.toFixed(2)}`);
-    }
-    arms.push(`<path d="M${pts.join('L')}"/>`);
-  }
-  return (
-    arms.join('') +
-    `<ellipse ${F} cx="12" cy="12" rx="2.6" ry="1.7" transform="rotate(-28 12 12)"/>`
-  );
-}
-
-export const GALAXY_PATHS = spiralGalaxy();
 
 export const ICONS: Record<string, string> = {
   // Navigation
@@ -189,9 +159,11 @@ export const ICONS: Record<string, string> = {
   downvote: '<path d="M12 19.8 19.2 12H15V4.7a.7.7 0 0 0-.7-.7H9.7a.7.7 0 0 0-.7.7V12H4.8Z"/>',
   'downvote-fill': `<path ${F} d="M12.7 20.5a1 1 0 0 1-1.4 0l-7.2-7.8a1 1 0 0 1 .7-1.7H8V4.7A1.7 1.7 0 0 1 9.7 3h4.6A1.7 1.7 0 0 1 16 4.7V11h2.9a1 1 0 0 1 .7 1.7Z"/>`,
   community: '<circle cx="12" cy="8" r="3.2"/><circle cx="5.5" cy="10.5" r="2.3"/><circle cx="18.5" cy="10.5" r="2.3"/><path d="M6.5 19.5c.6-3.3 2.8-5.3 5.5-5.3s4.9 2 5.5 5.3"/><path d="M2.5 18c.3-1.9 1.4-3.1 3-3.4M21.5 18c-.3-1.9-1.4-3.1-3-3.4"/>',
-  galaxy: GALAXY_PATHS,
-  'galaxy-fill': GALAXY_PATHS.replace(/<path /g, '<path stroke-width="2.6" '),
-  orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9.2" ry="4" transform="rotate(-28 12 12)"/><circle cx="19.6" cy="7.6" r="1.2" fill="currentColor" stroke="none"/>',
+  // Alle Feeds: die drei Feed-Bögen aus dem FeedSpace-App-Icon
+  'all-feeds': `<path d="M3.8 20.2A16.4 16.4 0 0 1 20.2 3.8"/><path d="M8.6 20.2a11.6 11.6 0 0 1 11.6-11.6"/><path ${F} d="M13.2 20.2a7 7 0 0 1 7-7v7Z"/>`,
+  'all-feeds-fill': `<path stroke-width="2.6" d="M3.8 20.2A16.4 16.4 0 0 1 20.2 3.8"/><path stroke-width="2.6" d="M8.6 20.2a11.6 11.6 0 0 1 11.6-11.6"/><path ${F} d="M13.2 20.2a7 7 0 0 1 7-7v7Z"/>`,
+  // Alle Konten: mehrere Personen übereinander
+  'all-accounts': '<circle cx="12" cy="8.3" r="3.1"/><path d="M6.6 20c.6-3.3 2.8-5.1 5.4-5.1s4.8 1.8 5.4 5.1"/><circle cx="5.2" cy="10.4" r="2.2"/><path d="M2 18.4c.4-2 1.6-3.2 3.3-3.4"/><circle cx="18.8" cy="10.4" r="2.2"/><path d="M22 18.4c-.4-2-1.6-3.2-3.3-3.4"/>',
 };
 
 export type IconName = keyof typeof ICONS;

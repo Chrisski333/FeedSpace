@@ -1,6 +1,6 @@
 {
   "name": "feedspace",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "private": true,
   "description": "FeedSpace – ein gemeinsamer Client für Bluesky (AT Protocol), Mastodon, Pixelfed & das Fediverse (ActivityPub) und RSS-Feeds.",
   "license": "GPL-3.0-or-later",

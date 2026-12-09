@@ -30,7 +30,7 @@ const FEED_ICONS: Record<FeedDescriptor['kind'], string> = {
   rss: 'rss',
 };
 
-const MIX_ICONS = ['galaxy', 'orbit', 'sparkle', 'star', 'feed', 'mix', 'layers', 'globe', 'users', 'heart', 'image', 'video', 'headphones', 'article', 'rss', 'hashtag', 'compass', 'camera', 'palette', 'trending'];
+const MIX_ICONS = ['all-feeds', 'sparkle', 'star', 'feed', 'mix', 'layers', 'globe', 'users', 'heart', 'image', 'video', 'headphones', 'article', 'rss', 'hashtag', 'compass', 'camera', 'palette', 'trending'];
 
 export function FeedsPage() {
   useTitle('Feeds');
@@ -61,7 +61,7 @@ export function FeedsPage() {
       <div className="section-title">Kombinierte Feeds</div>
       <Link to="/" className="feed-row">
         <span className="feed-tile">
-          <Icon name="galaxy" />
+          <Icon name="all-feeds" />
         </span>
         <div className="who">
           <div className="t">Alles</div>
@@ -244,7 +244,7 @@ export function MixEditorPage() {
   const accounts = useAccounts((s) => s.accounts);
   const rssFeeds = useRss((s) => s.feeds);
   const [mix, setMix] = useState<Mix>(
-    existing ?? { id: uid('mix_'), name: '', icon: 'orbit', sources: [], showReposts: true, showReplies: true, mediaOnly: false },
+    existing ?? { id: uid('mix_'), name: '', icon: 'mix', sources: [], showReposts: true, showReplies: true, mediaOnly: false },
   );
   useTitle(existing ? 'Feed bearbeiten' : 'Feeds kombinieren');
   const queries = useQueries({

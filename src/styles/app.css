@@ -5,11 +5,12 @@
    ========================================================================== */
 
 :root {
-  --brand: #4a4ff0;
-  --brand-strong: #3b3fe0;
-  --brand-2: #8b2fe0;
-  --brand-blue: #1d6bf3;
-  --brand-grad: linear-gradient(135deg, #1d6bf3 0%, #4a4ff0 50%, #8b2fe0 100%);
+  /* Farben aus dem App-Icon: Verlauf von #660066 nach #990099 */
+  --brand: #8a128a;
+  --brand-strong: #660066;
+  --brand-2: #b02ab0;
+  --brand-blue: #7a1c8f;
+  --brand-grad: linear-gradient(135deg, #660066 0%, #990099 100%);
   --like: #ec4899;
   --repost: #10b981;
   --bookmark: #3b82f6;
@@ -18,18 +19,18 @@
   --success: #16a34a;
 
   --bg: #ffffff;
-  --bg-soft: #f4f6fb;
+  --bg-soft: #f9f4f9;
   --bg-elev: #ffffff;
-  --bg-hover: #f1f3f9;
-  --bg-active: #e7eaf5;
-  --fg: #0b1530;
-  --fg-2: #2b3657;
-  --muted: #5b6785;
-  --faint: #8c96b0;
-  --line: #e3e8f4;
-  --line-strong: #cfd6e8;
-  --overlay: rgba(9, 14, 32, 0.55);
-  --shadow: 0 8px 30px rgba(15, 23, 60, 0.12), 0 2px 6px rgba(15, 23, 60, 0.06);
+  --bg-hover: #f6eff6;
+  --bg-active: #f0e2f0;
+  --fg: #1e0f22;
+  --fg-2: #3f2b45;
+  --muted: #6d5b73;
+  --faint: #9c8ba2;
+  --line: #eee3ef;
+  --line-strong: #dfcde2;
+  --overlay: rgba(24, 6, 26, 0.55);
+  --shadow: 0 8px 30px rgba(60, 10, 60, 0.12), 0 2px 6px rgba(60, 10, 60, 0.06);
   --focus: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent);
 
   --radius: 14px;
@@ -46,34 +47,42 @@
 }
 
 :root[data-theme='dim'] {
-  --bg: #161e2e;
-  --bg-soft: #1c2638;
-  --bg-elev: #1e283b;
-  --bg-hover: #212c41;
-  --bg-active: #28354d;
-  --fg: #eef2fb;
-  --fg-2: #cfd7ea;
-  --muted: #92a0bd;
-  --faint: #6c7a98;
-  --line: #2a364d;
-  --line-strong: #364460;
-  --overlay: rgba(4, 8, 18, 0.7);
+  --brand: #d77ad7;
+  --brand-strong: #e9a3e9;
+  --brand-2: #c55fc5;
+  --brand-grad: linear-gradient(135deg, #851485 0%, #b023b0 100%);
+  --bg: #1e1422;
+  --bg-soft: #25192a;
+  --bg-elev: #281c2e;
+  --bg-hover: #2d2034;
+  --bg-active: #38283f;
+  --fg: #f7eff8;
+  --fg-2: #dfd0e3;
+  --muted: #ac9ab2;
+  --faint: #7e6d85;
+  --line: #35273c;
+  --line-strong: #44324c;
+  --overlay: rgba(10, 4, 12, 0.7);
   --shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
 
 :root[data-theme='dark'] {
-  --bg: #05070f;
-  --bg-soft: #0b0f1c;
-  --bg-elev: #0e1322;
-  --bg-hover: #101628;
-  --bg-active: #161e34;
-  --fg: #eef2fb;
-  --fg-2: #c9d2e8;
-  --muted: #8592b2;
-  --faint: #5f6b88;
-  --line: #1a2238;
-  --line-strong: #253049;
+  --brand: #d77ad7;
+  --brand-strong: #e9a3e9;
+  --brand-2: #c55fc5;
+  --brand-grad: linear-gradient(135deg, #851485 0%, #b023b0 100%);
+  --bg: #0b060d;
+  --bg-soft: #120b15;
+  --bg-elev: #160e1a;
+  --bg-hover: #1a1120;
+  --bg-active: #241829;
+  --fg: #f7eff8;
+  --fg-2: #d6c6db;
+  --muted: #9a87a1;
+  --faint: #6c5b73;
+  --line: #231929;
+  --line-strong: #312337;
   --overlay: rgba(0, 0, 0, 0.75);
   --shadow: 0 10px 34px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
@@ -208,7 +217,7 @@ img {
 }
 .brand-text {
   /* Schriftzug in den Farben des App-Icons */
-  background: linear-gradient(135deg, #660066 0%, #990099 100%);
+  background: var(--brand-grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -2842,7 +2851,7 @@ img {
   width: 96px;
   height: 96px;
   border-radius: 24px;
-  box-shadow: 0 14px 40px rgba(128, 0, 128, 0.35);
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--brand) 40%, transparent);
 }
 .welcome h2 {
   font-size: 1.8rem;
@@ -3343,4 +3352,24 @@ img {
   background: linear-gradient(135deg, #c24dc2 0%, #e07ae0 100%);
   -webkit-background-clip: text;
   background-clip: text;
+}
+
+/* Sortieren per Drag-and-Drop */
+[draggable='true'] {
+  -webkit-user-drag: element;
+}
+.dragging {
+  opacity: 0.45;
+}
+.tab.drop-before {
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+.tab.drop-after {
+  box-shadow: inset -3px 0 0 var(--brand);
+}
+.navlink.drop-before {
+  box-shadow: inset 0 3px 0 var(--brand);
+}
+.navlink.drop-after {
+  box-shadow: inset 0 -3px 0 var(--brand);
 }

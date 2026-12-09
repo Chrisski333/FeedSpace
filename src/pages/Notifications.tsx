@@ -132,7 +132,7 @@ export function NotificationsPage({ embedded }: { embedded?: boolean } = {}) {
         {accounts.length > 1 && (
           <div className="chips scroll">
             <button className={`chip${!only ? ' active' : ''}`} onClick={() => setOnly(null)}>
-              <Icon name="galaxy" size={16} /> Alle Konten {unread.total > 0 && <span className="badge" style={{ border: 0 }}>{unread.total}</span>}
+              <Icon name="all-accounts" size={16} /> Alle Konten {unread.total > 0 && <span className="badge" style={{ border: 0 }}>{unread.total}</span>}
             </button>
             {accounts.map((a) => (
               <button key={a.id} className={`chip${only === a.id ? ' active' : ''}`} onClick={() => setOnly(a.id)}>

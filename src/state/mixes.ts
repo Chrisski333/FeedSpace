@@ -32,6 +32,9 @@ interface MixStore {
   remove: (id: string) => void;
   move: (id: string, dir: -1 | 1) => void;
   toggleTab: (id: string) => void;
+  /** Reihenfolge der Tabs auf der Startseite (per Drag-and-Drop) */
+  tabOrder: string[];
+  setTabOrder: (ids: string[]) => void;
 }
 
 export const useMixes = create<MixStore>()(
@@ -39,6 +42,8 @@ export const useMixes = create<MixStore>()(
     (set) => ({
       mixes: [],
       hiddenTabs: [],
+      tabOrder: [],
+      setTabOrder: (tabOrder) => set({ tabOrder }),
       add: (m) => set((s) => ({ mixes: [...s.mixes, m] })),
       update: (id, patch) => set((s) => ({ mixes: s.mixes.map((m) => (m.id === id ? { ...m, ...patch } : m)) })),
       remove: (id) => set((s) => ({ mixes: s.mixes.filter((m) => m.id !== id) })),
@@ -56,10 +61,31 @@ export const useMixes = create<MixStore>()(
           hiddenTabs: s.hiddenTabs.includes(id) ? s.hiddenTabs.filter((x) => x !== id) : [...s.hiddenTabs, id],
         })),
     }),
-    { name: 'fs.mixes', version: 1 },
+    {
+      name: 'fs.mixes',
+      version: 2,
+      // Version 2: frühere Symbole „galaxy“/„orbit“ gibt es nicht mehr
+      migrate: (state, version) => {
+        const st = state as { mixes?: Mix[] };
+        if (version < 2 && st.mixes) {
+          const map: Record<string, string> = { galaxy: 'all-feeds', 'galaxy-fill': 'all-feeds', orbit: 'mix' };
+          st.mixes = st.mixes.map((m) => (map[m.icon] ? { ...m, icon: map[m.icon] } : m));
+        }
+        return state as MixStore;
+      },
+    },
   ),
 );
 
 export function sourceKey(s: SourceRef): string {
   return s.type === 'account' ? `a:${s.accountId}:${s.feedId}` : `r:${s.feedId}`;
+}
+
+/** Tabs nach gespeicherter Reihenfolge sortieren; neue Tabs behalten ihren Platz am Ende */
+export function sortByOrder<T extends { id: string }>(items: T[], order: string[]): T[] {
+  const pos = (id: string) => {
+    const i = order.indexOf(id);
+    return i < 0 ? order.length + items.findIndex((x) => x.id === id) : i;
+  };
+  return [...items].sort((a, b) => pos(a.id) - pos(b.id));
 }

@@ -67,7 +67,7 @@ function useColumnTitle(col: ColumnDef): { title: string; sub?: string; icon?: s
   const mixes = useMixes((s) => s.mixes);
   if (col.kind === 'notifications') return { title: 'Mitteilungen', icon: 'bell' };
   if (col.kind === 'mix') {
-    if (col.mixId === ALL_MIX_ID) return { title: 'Alles', icon: 'galaxy' };
+    if (col.mixId === ALL_MIX_ID) return { title: 'Alles', icon: 'all-feeds' };
     const m = mixes.find((x) => x.id === col.mixId);
     return { title: m?.name ?? 'Feed (gelöscht)', icon: m?.icon ?? 'mix' };
   }
@@ -166,7 +166,7 @@ function AddColumnDialog({ onClose }: { onClose: () => void }) {
       <div className="field-label">Allgemein</div>
       <button className="feed-row" onClick={() => pick({ kind: 'mix', mixId: ALL_MIX_ID })}>
         <span className="feed-tile">
-          <Icon name="galaxy" />
+          <Icon name="all-feeds" />
         </span>
         <span className="t">Alles</span>
       </button>

@@ -343,7 +343,7 @@ const seed = {
     version: 1,
   },
   'fs.rss': { state: { feeds: [{ id: 'rss_1', url: 'https://blog.test/feed.xml', title: 'Sternwarte-Blog', siteUrl: 'https://blog.test/', color: '#f97316', addedAt: ago(800), icon: img('blog', 64, 64) }], read: {}, saved: {} }, version: 1 },
-  'fs.mixes': { state: { mixes: [{ id: 'mix_astro', name: 'Astronomie', icon: 'orbit', sources: [{ type: 'account', accountId: 'acc_m', feedId: 'home' }, { type: 'rss', feedId: 'rss_1' }], showReposts: true, showReplies: true }], hiddenTabs: [] }, version: 1 },
+  'fs.mixes': { state: { mixes: [{ id: 'mix_astro', name: 'Astronomie', icon: 'star', sources: [{ type: 'account', accountId: 'acc_m', feedId: 'home' }, { type: 'rss', feedId: 'rss_1' }], showReposts: true, showReplies: true }], hiddenTabs: [] }, version: 1 },
 };
 
 const fediAcc = (id, software, host, handle, name, color, extra = {}) => ({
@@ -481,6 +481,19 @@ await run('desktop', { width: 1360, height: 900 }, 'light', async (page, app) =>
   await page.locator('.leftnav .navlink', { hasText: 'Startseite' }).click();
   await page.waitForFunction(() => window.scrollY === 0);
   await page.getByText('Gestern Abend die Milchstraße').first().waitFor();
+
+  // Reihenfolge per Drag-and-Drop: Tab „Astronomie“ vor „Alles“ ziehen, Konten in der Seitenleiste tauschen
+  await go(page, '/');
+  const tabTexts = () => page.locator('.page-header .tabs .tab').allInnerTexts();
+  await page.locator('.page-header .tabs .tab', { hasText: 'Astronomie' }).dragTo(page.locator('.page-header .tabs .tab', { hasText: 'Alles' }), { targetPosition: { x: 4, y: 10 } });
+  await page.waitForFunction(() => document.querySelector('.page-header .tabs .tab')?.textContent?.includes('Astronomie'));
+  console.log('Tabs nach dem Ziehen:', (await tabTexts()).join(' | '));
+  const accNames = () => page.locator('.nav-accounts .navlink .bold').allInnerTexts();
+  const before = await accNames();
+  await page.locator('.nav-accounts .navlink').nth(1).dragTo(page.locator('.nav-accounts .navlink').nth(0), { targetPosition: { x: 20, y: 4 } });
+  await page.waitForFunction((first) => document.querySelector('.nav-accounts .navlink .bold')?.textContent !== first, before[0]);
+  console.log('Konten nach dem Ziehen:', (await accNames()).join(' | '));
+  await shot(page, '01f-umsortiert');
 
   // Spaltenansicht
   await go(page, '/columns');

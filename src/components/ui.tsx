@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Icon } from '../icons/Icon';
+import { useDragSort } from '../lib/dragSort';
 import { NETWORK_ICON, type SourceInfo } from '../lib/sources';
 import { errorMessage, useUi } from '../state/ui';
 
@@ -69,7 +70,7 @@ export function Loading() {
   );
 }
 
-export function Empty({ icon = 'galaxy', title, children }: { icon?: string; title: string; children?: ReactNode }) {
+export function Empty({ icon = 'inbox', title, children }: { icon?: string; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
       <Icon name={icon} />
@@ -149,29 +150,52 @@ export interface TabDef {
   title?: string;
 }
 
-export function Tabs({ tabs, active, onChange, fill }: { tabs: TabDef[]; active: string; onChange?: (id: string) => void; fill?: boolean }) {
+export function Tabs({
+  tabs,
+  active,
+  onChange,
+  fill,
+  onReorder,
+}: {
+  tabs: TabDef[];
+  active: string;
+  onChange?: (id: string) => void;
+  fill?: boolean;
+  /** Reihenfolge per Drag-and-Drop ändern */
+  onReorder?: (ids: string[]) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const sort = useDragSort(
+    tabs.map((t) => t.id),
+    (ids) => onReorder?.(ids),
+    'x',
+  );
   useEffect(() => {
     const el = ref.current?.querySelector('.tab.active') as HTMLElement | null;
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
   return (
     <nav className={`tabs${fill ? ' fill' : ''}`} ref={ref} role="tablist">
-      {tabs.map((t) =>
-        t.to ? (
-          <NavLink key={t.id} to={t.to} className={`tab${t.id === active ? ' active' : ''}`} role="tab" aria-selected={t.id === active} title={t.title} end>
+      {tabs.map((t) => {
+        const { className: dnd, ...drag } = onReorder ? sort.itemProps(t.id) : { className: '' };
+        const cls = `tab${t.id === active ? ' active' : ''}${dnd ? ' ' + dnd : ''}`;
+        const inner = (
+          <>
             {t.icon && <Icon name={t.icon} size={16} style={t.color ? { color: t.color } : undefined} />}
             {t.color && !t.icon && <span className="dot" style={{ background: t.color }} />}
             {t.label}
+          </>
+        );
+        return t.to ? (
+          <NavLink key={t.id} to={t.to} className={cls} role="tab" aria-selected={t.id === active} title={t.title} end {...drag}>
+            {inner}
           </NavLink>
         ) : (
-          <button key={t.id} className={`tab${t.id === active ? ' active' : ''}`} role="tab" aria-selected={t.id === active} title={t.title} onClick={() => onChange?.(t.id)}>
-            {t.icon && <Icon name={t.icon} size={16} style={t.color ? { color: t.color } : undefined} />}
-            {t.color && !t.icon && <span className="dot" style={{ background: t.color }} />}
-            {t.label}
+          <button key={t.id} className={cls} role="tab" aria-selected={t.id === active} title={t.title} onClick={() => onChange?.(t.id)} {...drag}>
+            {inner}
           </button>
-        ),
-      )}
+        );
+      })}
     </nav>
   );
 }

@@ -58,7 +58,7 @@ function useAppearance() {
       const t = theme === 'system' ? (dark ? 'dim' : 'light') : theme;
       root.dataset.theme = t;
       const meta = document.querySelector('meta[name="theme-color"]');
-      meta?.setAttribute('content', t === 'light' ? '#ffffff' : t === 'dim' ? '#161e2e' : '#05070f');
+      meta?.setAttribute('content', t === 'light' ? '#ffffff' : t === 'dim' ? '#1e1422' : '#0b060d');
     };
     apply();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
