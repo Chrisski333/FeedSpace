@@ -1,0 +1,210 @@
+name: Desktop-Apps bauen
+
+# Baut die Installer für Windows, macOS und Linux.
+# - bei jedem Push: Downloads unter „Actions → Lauf → Artifacts“ (14 Tage)
+# - Pushes auf „main“ und Tags „v…“ erscheinen zusätzlich als
+#   GitHub-Release v0.1.<Laufnummer> – daraus holt die App ihre automatischen Updates
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            args: --win
+          - name: macOS
+            os: macos-latest
+            args: --mac
+          - name: Linux
+            os: ubuntu-latest
+            args: --linux
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Oberfläche bauen
+        run: npm run build
+
+      - name: Videowiedergabe prüfen (Testvideos)
+        if: matrix.name != 'Linux'
+        run: node e2e/video.mjs test-results/video
+
+      - name: Videowiedergabe prüfen (echte Bluesky- und Mastodon-Videos)
+        if: matrix.name != 'Linux'
+        continue-on-error: true
+        env:
+          VIDEO_REAL: '1'
+        run: node e2e/video.mjs test-results/video-real
+
+      - name: Installer erstellen
+        # Jeder Build bekommt eine eigene Versionsnummer (0.1.<Laufnummer>), sichtbar in Dateiname, „Über“ und Protokoll
+        shell: bash  # PowerShell würde „-c.extraMetadata…“ am Punkt zerlegen
+        run: npx electron-builder ${{ matrix.args }} --publish never -c.extraMetadata.version=0.1.${{ github.run_number }} -c.buildVersion=${{ github.run_number }}
+        env:
+          # Kein kostenpflichtiges Zertifikat: Windows ohne Signatur, macOS mit Ad-hoc-Signatur
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.name == 'macOS' && 'true' || 'false' }}
+
+      - name: Signatur prüfen (macOS)
+        if: matrix.name == 'macOS'
+        run: |
+          APP=$(ls -d release/mac*/FeedSpace.app | grep -v temp | head -1)
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          lipo -archs "$APP/Contents/MacOS/FeedSpace"
+
+      - name: Gepackte App starten (Linux)
+        if: matrix.name == 'Linux'
+        run: xvfb-run -a npm run launch-check
+
+      - name: Gepackte App starten (Windows/macOS)
+        if: matrix.name != 'Linux'
+        run: npm run launch-check
+
+      - name: Start-Screenshot hochladen
+        if: always()
+        # Nur zur Fehlersuche – ein volles Speicherkontingent soll den Bau nicht scheitern lassen
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: Startbild-${{ matrix.name }}
+          path: test-results/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # Nur je ein Installer pro System und nur für 14 Tage: Build-Dateien zählen zum
+      # Speicherkontingent des GitHub-Kontos. Alle Formate (Portable, ZIP, .deb) gibt es
+      # bei Releases (Tag „v…“), deren Dateien nicht zum Kontingent zählen.
+      - name: Installer hochladen
+        uses: actions/upload-artifact@v7
+        with:
+          name: FeedSpace-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            release/*-Setup-*.exe
+            release/*.dmg
+            release/*.AppImage
+
+      - name: Release veröffentlichen (Quelle der automatischen Updates)
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: FeedSpace 0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            Automatisch gebaut aus ${{ github.sha }}.
+            Windows: Setup-…exe · macOS: .dmg (Intel und Apple Silicon) · Linux: .AppImage oder .deb
+          files: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+            release/*.blockmap
+            release/latest*.yml
+
+  # Nachstellen der Installation beim Nutzer auf dem neuesten macOS (27):
+  # DMG öffnen, nach /Applications kopieren, aus dem Terminal starten – auch mit
+  # Quarantäne-Markierung wie nach einem Browser-Download. Sammelt Absturzberichte.
+  macos27:
+    name: macOS 27 – Installation wie beim Nutzer
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: FeedSpace-macOS
+          path: dl
+
+      - name: System und Installation
+        run: |
+          sw_vers; uname -m
+          ls -la dl
+          DMG=$(ls dl/*.dmg | head -1)
+          hdiutil attach "$DMG" -nobrowse -mountpoint /Volumes/CV
+          ls -la /Volumes/CV
+          cp -R /Volumes/CV/FeedSpace.app /Applications/
+          hdiutil detach /Volumes/CV
+          ls -la /Applications/FeedSpace.app/Contents/MacOS
+          codesign -dv --verbose=2 /Applications/FeedSpace.app 2>&1 || true
+          codesign --verify --deep --strict --verbose=2 /Applications/FeedSpace.app 2>&1 || true
+          spctl -a -vv /Applications/FeedSpace.app 2>&1 || true
+
+      - name: Start aus dem Terminal (ohne Quarantäne)
+        continue-on-error: true
+        run: |
+          P=$RUNNER_TEMP/p1; mkdir -p $P
+          ELECTRON_ENABLE_LOGGING=1 FEEDSPACE_DEBUG=1 FEEDSPACE_USER_DATA=$P \
+            /Applications/FeedSpace.app/Contents/MacOS/FeedSpace --enable-logging=stderr > $RUNNER_TEMP/run1.log 2>&1 &
+          PID=$!
+          sleep 25
+          if kill -0 $PID 2>/dev/null; then echo "Prozess läuft noch (PID $PID)"; else wait $PID; echo "Prozess beendet, Exit-Code $?"; fi
+          echo "--- Ausgabe ---"; head -150 $RUNNER_TEMP/run1.log
+          echo "--- Protokoll ---"; cat $P/logs/main.log 2>/dev/null || echo "(kein Protokoll)"
+          pgrep -fl FeedSpace || true
+          pkill -9 -f FeedSpace.app || true
+
+      - name: Start aus dem Terminal (mit Quarantäne wie nach Browser-Download)
+        continue-on-error: true
+        run: |
+          xattr -w -r com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" /Applications/FeedSpace.app || \
+            find /Applications/FeedSpace.app -exec xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" {} \;
+          xattr -l /Applications/FeedSpace.app
+          spctl -a -vv /Applications/FeedSpace.app 2>&1 || true
+          P=$RUNNER_TEMP/p2; mkdir -p $P
+          ELECTRON_ENABLE_LOGGING=1 FEEDSPACE_DEBUG=1 FEEDSPACE_USER_DATA=$P \
+            /Applications/FeedSpace.app/Contents/MacOS/FeedSpace --enable-logging=stderr > $RUNNER_TEMP/run2.log 2>&1 &
+          PID=$!
+          sleep 25
+          if kill -0 $PID 2>/dev/null; then echo "Prozess läuft noch (PID $PID)"; else wait $PID; echo "Prozess beendet, Exit-Code $?"; fi
+          echo "--- Ausgabe ---"; head -150 $RUNNER_TEMP/run2.log
+          echo "--- Protokoll ---"; cat $P/logs/main.log 2>/dev/null || echo "(kein Protokoll)"
+          pkill -9 -f FeedSpace.app || true
+          xattr -dr com.apple.quarantine /Applications/FeedSpace.app
+
+      - name: Startprüfung der installierten App
+        run: npm run launch-check
+        env:
+          FEEDSPACE_EXECUTABLE: /Applications/FeedSpace.app/Contents/MacOS/FeedSpace
+
+      - name: Absturzberichte und Systemprotokoll
+        if: always()
+        run: |
+          ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i feedspace || echo "keine Absturzberichte"
+          for f in ~/Library/Logs/DiagnosticReports/*FeedSpace*; do [ -f "$f" ] && { echo "=== $f"; head -120 "$f"; }; done
+          log show --last 15m --style compact --predicate 'process CONTAINS[c] "feedspace" OR eventMessage CONTAINS[c] "feedspace"' 2>/dev/null | tail -150 || true

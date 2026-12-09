@@ -1,0 +1,160 @@
+{
+  "name": "feedspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FeedSpace – ein gemeinsamer Client für Bluesky (AT Protocol), Mastodon, Pixelfed & das Fediverse (ActivityPub) und RSS-Feeds.",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc -b && vite build",
+    "app": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "icons": "node scripts/build-icons.mjs",
+    "e2e": "node e2e/smoke.mjs",
+    "launch-check": "node scripts/launch-check.mjs"
+  },
+  "devDependencies": {
+    "@atproto/api": "^0.32.7",
+    "@tanstack/react-query": "^5.108.4",
+    "@types/node": "^26.6.7",
+    "@types/react": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "dompurify": "^3.5.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "hls.js": "^1.7.4",
+    "jsdom": "^31.0.1",
+    "marked": "^18.3.0",
+    "playwright-core": "^1.65.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1",
+    "zustand": "^5.1.0"
+  },
+  "main": "electron/main.mjs",
+  "author": {
+    "name": "FeedSpace"
+  },
+  "homepage": "https://github.com/Chrisski333/FeedSpace",
+  "build": {
+    "appId": "de.feedspace.app",
+    "productName": "FeedSpace",
+    "copyright": "GPL-3.0-or-later",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "!dist/**/*.map",
+      "!dist/sw.js",
+      "!dist/manifest.webmanifest"
+    ],
+    "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Chrisski333",
+        "repo": "FeedSpace",
+        "releaseType": "release"
+      }
+    ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FeedSpace",
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031",
+      "artifactName": "${productName}-${version}-Setup-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-Portable.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.social-networking",
+      "icon": "build/icon.png",
+      "darkModeSupport": true,
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "FeedSpace"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network;InstantMessaging;News",
+      "icon": "build/icon.png",
+      "maintainer": "FeedSpace",
+      "synopsis": "Bluesky, Mastodon, Pixelfed & RSS in einer App",
+      "description": "Ein gemeinsamer Desktop-Client für Bluesky (AT Protocol), Mastodon, Pixelfed und weitere ActivityPub-Server sowie RSS-Feeds.",
+      "syncDesktopName": true
+    }
+  },
+  "desktopName": "feedspace.desktop",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
