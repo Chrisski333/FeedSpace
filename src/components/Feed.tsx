@@ -1,3 +1,4 @@
+import { isPostFromMutedDomain } from '../lib/domains';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Page, UPost } from '../api/types';
 import { MergedFeed, type MergeSource } from '../api/merge';
@@ -83,6 +84,7 @@ export function useFeedEngine(sourceList: MergeSource[], signature: string, filt
     if (f.showReplies === false && p.isReply) return false;
     if (f.mediaOnly && !p.media.length && !p.card?.embedUrl) return false;
     if (f.hideReadRss && p.protocol === 'rss' && useRss.getState().read[p.key]) return false;
+    if (isPostFromMutedDomain(p)) return false;
     return true;
   }, []);
 
@@ -281,7 +283,11 @@ export function FeedView({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const showParents = useSettings((s) => s.showReplyParents);
-  const visible = useMemo(() => (showParents ? hideShownAsContext(posts) : posts), [posts, showParents]);
+  const mutedDomains = useSettings((s) => s.mutedDomains);
+  const visible = useMemo(() => {
+    const shown = mutedDomains.length ? posts.filter((p) => !isPostFromMutedDomain(p, mutedDomains)) : posts;
+    return showParents ? hideShownAsContext(shown) : shown;
+  }, [posts, showParents, mutedDomains]);
   const read = useReadPosition(rememberPosition ? signature : null, sources, visible, rootRef);
   // Tastenkürzel „.“ (wie bei Mastodon), Menü „Aktualisieren“ und erneuter Klick auf „Startseite“
   useEffect(() => {

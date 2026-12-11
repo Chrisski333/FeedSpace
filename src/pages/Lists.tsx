@@ -60,6 +60,7 @@ export function ListsPage() {
 function CreateList({ accountId, onClose }: { accountId: string; onClose: () => void }) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
+  const [purpose, setPurpose] = useState<'curate' | 'moderation'>('curate');
   const qc = useQueryClient();
   const isBsky = useAccounts((s) => s.accounts.find((a) => a.id === accountId)?.protocol === 'atproto');
   return (
@@ -73,7 +74,7 @@ function CreateList({ accountId, onClose }: { accountId: string; onClose: () => 
           disabled={!name.trim()}
           onClick={async () => {
             try {
-              await getClient(accountId).createList({ name: name.trim(), description: desc.trim() || undefined });
+              await getClient(accountId).createList({ name: name.trim(), description: desc.trim() || undefined, purpose: isBsky ? purpose : undefined });
               qc.invalidateQueries({ queryKey: ['lists', accountId] });
               qc.invalidateQueries({ queryKey: ['feeds', accountId] });
               toast('Liste erstellt', 'success');
@@ -94,6 +95,19 @@ function CreateList({ accountId, onClose }: { accountId: string; onClose: () => 
         </div>
         {isBsky && (
           <div className="field">
+            <label>Art der Liste</label>
+            <div className="chips">
+              <button className={`chip${purpose === 'curate' ? ' active' : ''}`} onClick={() => setPurpose('curate')}>
+                <Icon name="list" size={14} /> Kuratiert – als Feed lesen
+              </button>
+              <button className={`chip${purpose === 'moderation' ? ' active' : ''}`} onClick={() => setPurpose('moderation')}>
+                <Icon name="block" size={14} /> Moderation – gemeinsam stummschalten/blockieren
+              </button>
+            </div>
+          </div>
+        )}
+        {isBsky && (
+          <div className="field">
             <label htmlFor="list-desc">Beschreibung</label>
             <textarea id="list-desc" className="textarea" value={desc} onChange={(e) => setDesc(e.target.value)} />
           </div>
@@ -111,8 +125,26 @@ export function ListPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { confirm, node } = useConfirm();
-  const lists = useQuery({ queryKey: ['lists', accountId], queryFn: () => getClient(accountId).getLists() });
-  const list = lists.data?.find((l) => l.id === id);
+  const client = getClient(accountId);
+  const lists = useQuery({ queryKey: ['lists', accountId], queryFn: () => client.getLists() });
+  // Fremde Listen (z. B. abonnierte Moderationslisten) direkt nachladen
+  const info = useQuery({ queryKey: ['listInfo', accountId, id], queryFn: () => client.getListInfo!(id), enabled: !!client.getListInfo });
+  const own = lists.data?.find((l) => l.id === id);
+  const list = own ?? info.data;
+  const isOwn = !!own || !!info.data?.isOwn || (!client.getListInfo && !lists.isLoading);
+  const isModList = list?.purpose === 'moderation';
+  const subscription = info.data?.subscription;
+  const subscribe = async (mode: 'mute' | 'block' | 'none') => {
+    if (mode === 'block' && !(await confirm(`Alle Konten in „${list?.name}“ blockieren?`, 'Blockieren', true))) return;
+    try {
+      await client.subscribeModList!(id, mode);
+      toast(mode === 'none' ? 'Abo beendet' : mode === 'block' ? 'Liste wird blockiert' : 'Liste wird stummgeschaltet', 'success');
+      info.refetch();
+      qc.invalidateQueries({ queryKey: ['modListSubs', accountId] });
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    }
+  };
   useTitle(list?.name ?? 'Liste');
   const members = useInfiniteQuery({
     queryKey: ['listMembers', accountId, id],
@@ -128,7 +160,9 @@ export function ListPage() {
       <PageHeader
         back
         title={list?.name ?? 'Liste'}
+        subtitle={info.data?.creator && !isOwn ? `von @${info.data.creator.handle}` : isModList ? 'Moderationsliste' : undefined}
         right={
+          isOwn && (
           <button
             className="icon-btn"
             aria-label="Liste löschen"
@@ -145,6 +179,7 @@ export function ListPage() {
           >
             <Icon name="trash" />
           </button>
+          )
         }
       >
         <Tabs
@@ -157,6 +192,33 @@ export function ListPage() {
           ]}
         />
       </PageHeader>
+      {isModList && client.subscribeModList && (
+        <div className="section">
+          {list?.description && <p style={{ marginTop: 0 }}>{list.description}</p>}
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {subscription ? (
+              <>
+                <span className="grow small">
+                  <Icon name={subscription === 'block' ? 'block' : 'mute'} size={14} /> Du hast diese Liste {subscription === 'block' ? 'blockiert' : 'stummgeschaltet'}.
+                </span>
+                <button className="btn sm outline" onClick={() => subscribe('none')}>
+                  Abo beenden
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="grow small muted">Alle Konten auf dieser Liste für dich …</span>
+                <button className="btn sm outline" onClick={() => subscribe('mute')}>
+                  <Icon name="mute" size={14} /> Stummschalten
+                </button>
+                <button className="btn sm danger" onClick={() => subscribe('block')}>
+                  <Icon name="block" size={14} /> Blockieren
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {tab === 'posts' ? (
         <FeedView sources={sources} signature={sources[0].key} />
       ) : (
@@ -166,6 +228,7 @@ export function ListPage() {
               key={p.id}
               profile={p}
               right={
+                isOwn && (
                 <button
                   className="btn sm outline"
                   onClick={async (e) => {
@@ -180,6 +243,7 @@ export function ListPage() {
                 >
                   Entfernen
                 </button>
+                )
               }
             />
           ))}

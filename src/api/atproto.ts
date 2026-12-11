@@ -17,6 +17,8 @@ import type {
   UList,
   UMedia,
   UMutedWord,
+  UStarterPack,
+  UInteractionSettings,
   UMessage,
   UNotification,
   UNotificationType,
@@ -206,6 +208,7 @@ export class AtprotoClient implements NetworkClient {
       avatar: p.avatar,
       url: `${BSKY_WEB}/profile/${p.handle}`,
       bot: (p.labels ?? []).some((l: any) => l.val === 'bot'),
+      verified: verificationOf(p),
     };
   }
 
@@ -213,7 +216,9 @@ export class AtprotoClient implements NetworkClient {
     const desc = p.description ?? '';
     const rt = new RichText({ text: desc });
     rt.detectFacetsWithoutResolution();
+    const verified = verificationOf(p);
     return {
+      verified,
       id: p.did,
       sourceId: this.account.id,
       handle: p.handle,
@@ -668,6 +673,12 @@ export class AtprotoClient implements NetworkClient {
     if (t.$type !== 'app.bsky.feed.defs#threadViewPost') {
       throw new Error(t.$type?.endsWith('notFoundPost') ? 'Beitrag nicht gefunden.' : 'Beitrag ist blockiert.');
     }
+    // Vom Thread-Verfasser ausgeblendete Antworten (Threadgate des Anfangsbeitrags)
+    const hidden = new Set<string>();
+    const collectHidden = (v: any) => (v?.threadgate?.record?.hiddenReplies ?? []).forEach((u: string) => hidden.add(u));
+    collectHidden(t.post);
+    for (let q = t.parent; q && q.$type === 'app.bsky.feed.defs#threadViewPost'; q = q.parent) collectHidden(q.post);
+    const mark = (post: UPost) => (hidden.has(post.id) ? { ...post, hiddenByAuthor: true } : post);
     const ancestors: UPost[] = [];
     let p = t.parent;
     while (p && p.$type === 'app.bsky.feed.defs#threadViewPost') {
@@ -676,11 +687,13 @@ export class AtprotoClient implements NetworkClient {
     }
     const build = (node: any): UThreadNode | null =>
       node?.$type === 'app.bsky.feed.defs#threadViewPost'
-        ? { post: this.post(node.post), replies: (node.replies ?? []).map(build).filter(Boolean) as UThreadNode[] }
+        ? { post: mark(this.post(node.post)), replies: (node.replies ?? []).map(build).filter(Boolean) as UThreadNode[] }
         : null;
     const focusAuthor = t.post.author.did;
     const replies = ((t.replies ?? []).map(build).filter(Boolean) as UThreadNode[]).sort((a, b) => {
       // Antworten des Verfassers zuerst (wie in der Bluesky-App)
+      // Ausgeblendete Antworten ans Ende
+      if (!!a.post.hiddenByAuthor !== !!b.post.hiddenByAuthor) return a.post.hiddenByAuthor ? 1 : -1;
       const aa = a.post.author.id === focusAuthor ? 1 : 0;
       const bb = b.post.author.id === focusAuthor ? 1 : 0;
       if (aa !== bb) return bb - aa;
@@ -1103,6 +1116,7 @@ export class AtprotoClient implements NetworkClient {
         isRead: n.isRead,
         post: ['reply', 'mention', 'quote', 'status'].includes(type) ? posts.get(n.uri) : undefined,
         subject: n.reasonSubject ? posts.get(n.reasonSubject) : undefined,
+        starterPackUri: type === 'starterpack' ? n.reasonSubject : undefined,
       };
       if (groupable) groups.set(gk, item);
       out.push(item);
@@ -1228,13 +1242,258 @@ export class AtprotoClient implements NetworkClient {
     const r = await agent.app.bsky.graph.getList({ list: listId, cursor, limit: 50 });
     return { items: r.data.items.map((i) => this.profile(i.subject)), cursor: r.data.cursor };
   }
-  async createList(input: { name: string; description?: string }): Promise<UList> {
+  async createList(input: { name: string; description?: string; purpose?: 'curate' | 'moderation' }): Promise<UList> {
     const agent = await this.ready();
+    const mod = input.purpose === 'moderation';
     const r = await agent.app.bsky.graph.list.create(
       { repo: this.did },
-      { purpose: 'app.bsky.graph.defs#curatelist', name: input.name, description: input.description, createdAt: new Date().toISOString() },
+      { purpose: mod ? 'app.bsky.graph.defs#modlist' : 'app.bsky.graph.defs#curatelist', name: input.name, description: input.description, createdAt: new Date().toISOString() },
     );
-    return { id: r.uri, name: input.name, description: input.description, memberCount: 0, purpose: 'curate' };
+    return { id: r.uri, name: input.name, description: input.description, memberCount: 0, purpose: mod ? 'moderation' : 'curate' };
+  }
+
+  // ---------------- Moderationslisten ----------------
+
+  private listView(l: any): UList {
+    return {
+      id: l.uri,
+      name: l.name,
+      description: l.description,
+      avatar: l.avatar,
+      memberCount: l.listItemCount,
+      purpose: l.purpose?.endsWith('modlist') ? 'moderation' : l.purpose?.endsWith('referencelist') ? 'reference' : 'curate',
+    };
+  }
+
+  async getListInfo(listId: string) {
+    const agent = await this.ready();
+    const r = await agent.app.bsky.graph.getList({ list: await this.toListUri(listId), limit: 1 });
+    const l: any = r.data.list;
+    return {
+      ...this.listView(l),
+      creator: l.creator ? this.author(l.creator) : undefined,
+      subscription: l.viewer?.blocked ? ('block' as const) : l.viewer?.muted ? ('mute' as const) : undefined,
+      isOwn: l.creator?.did === this.did,
+    };
+  }
+
+  async getModListSubscriptions() {
+    const agent = await this.ready();
+    const [mutes, blocks] = await Promise.all([agent.app.bsky.graph.getListMutes({ limit: 100 }), agent.app.bsky.graph.getListBlocks({ limit: 100 })]);
+    return [
+      ...blocks.data.lists.map((l: any) => ({ ...this.listView(l), subscription: 'block' as const, creator: l.creator ? this.author(l.creator) : undefined })),
+      ...mutes.data.lists.map((l: any) => ({ ...this.listView(l), subscription: 'mute' as const, creator: l.creator ? this.author(l.creator) : undefined })),
+    ];
+  }
+
+  async subscribeModList(listId: string, mode: 'mute' | 'block' | 'none') {
+    const agent = await this.ready();
+    const info = await this.getListInfo(listId);
+    const uri = info.id;
+    if (info.subscription === 'block' && mode !== 'block') await agent.unblockModList(uri);
+    if (info.subscription === 'mute' && mode !== 'mute') await agent.unmuteModList(uri);
+    if (mode === 'block' && info.subscription !== 'block') await agent.blockModList(uri);
+    if (mode === 'mute' && info.subscription !== 'mute') await agent.muteModList(uri);
+  }
+
+  // ---------------- Starterpacks ----------------
+
+  private starterPack(sp: any, members?: UProfile[]): UStarterPack {
+    const rec = sp.record ?? {};
+    const rkey = String(sp.uri).split('/').pop();
+    return {
+      uri: sp.uri,
+      sourceId: this.account.id,
+      name: rec.name ?? 'Starterpack',
+      description: rec.description,
+      creator: this.author(sp.creator),
+      listUri: sp.list?.uri ?? rec.list,
+      memberCount: sp.list?.listItemCount ?? sp.listItemCount ?? members?.length ?? 0,
+      joinedAllTime: sp.joinedAllTimeCount,
+      feeds: (sp.feeds ?? []).map((g: any) => this.generator(g)),
+      members: members ?? (sp.listItemsSample ?? []).map((i: any) => this.profile(i.subject)),
+      createdAt: rec.createdAt,
+      url: `${BSKY_WEB}/starter-pack/${sp.creator?.handle}/${rkey}`,
+    };
+  }
+
+  async getStarterPacks(actor: string): Promise<UStarterPack[]> {
+    const agent = await this.ready();
+    const r = await agent.app.bsky.graph.getActorStarterPacks({ actor, limit: 50 });
+    return r.data.starterPacks.map((sp: any) => this.starterPack(sp));
+  }
+
+  /** Alle Mitglieder einer Liste (bis 300) */
+  private async allListMembers(listUri: string): Promise<{ profile: UProfile; itemUri: string }[]> {
+    const agent = await this.ready();
+    const out: { profile: UProfile; itemUri: string }[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 3; i++) {
+      const r = await agent.app.bsky.graph.getList({ list: listUri, cursor, limit: 100 });
+      out.push(...r.data.items.map((it: any) => ({ profile: this.profile(it.subject), itemUri: it.uri })));
+      cursor = r.data.cursor;
+      if (!cursor) break;
+    }
+    return out;
+  }
+
+  async getStarterPack(uri: string): Promise<UStarterPack> {
+    const agent = await this.ready();
+    const r = await agent.app.bsky.graph.getStarterPack({ starterPack: await this.toStarterPackUri(uri) });
+    const sp: any = r.data.starterPack;
+    const members = sp.list?.uri ? (await this.allListMembers(sp.list.uri)).map((m) => m.profile) : undefined;
+    return this.starterPack(sp, members);
+  }
+
+  /** Akzeptiert AT-URIs und bsky.app-Links (/profile/<handle>/lists/<rkey>) */
+  private async toListUri(id: string): Promise<string> {
+    const m = id.trim().match(/\/profile\/([^/]+)\/lists\/([^/?#]+)/);
+    if (!m) return id.trim();
+    const agent = await this.ready();
+    const did = m[1].startsWith('did:') ? m[1] : (await agent.resolveHandle({ handle: m[1] })).data.did;
+    return `at://${did}/app.bsky.graph.list/${m[2]}`;
+  }
+
+  /** Akzeptiert AT-URIs und bsky.app-Links (/starter-pack/<handle>/<rkey>) */
+  private async toStarterPackUri(id: string): Promise<string> {
+    if (id.startsWith('at://')) return id;
+    const m = id.match(/\/starter-pack(?:-short)?\/([^/]+)\/([^/?#]+)/);
+    if (!m) return id;
+    const agent = await this.ready();
+    const did = m[1].startsWith('did:') ? m[1] : (await agent.resolveHandle({ handle: m[1] })).data.did;
+    return `at://${did}/app.bsky.graph.starterpack/${m[2]}`;
+  }
+
+  async saveStarterPack(input: { uri?: string; name: string; description?: string; memberIds?: string[]; feedUris?: string[] }): Promise<string> {
+    const agent = await this.ready();
+    const now = new Date().toISOString();
+    const feeds = (input.feedUris ?? []).slice(0, 3).map((uri) => ({ uri }));
+    let uri = input.uri;
+    let listUri: string;
+    if (!uri) {
+      // Starterpack = Referenzliste mit den Mitgliedern + Starterpack-Eintrag
+      const list = await agent.app.bsky.graph.list.create({ repo: this.did }, { purpose: 'app.bsky.graph.defs#referencelist', name: input.name, createdAt: now });
+      listUri = list.uri;
+      const sp = await agent.com.atproto.repo.createRecord({
+        repo: this.did,
+        collection: 'app.bsky.graph.starterpack',
+        record: { $type: 'app.bsky.graph.starterpack', name: input.name, description: input.description || undefined, list: listUri, feeds, createdAt: now },
+      });
+      uri = sp.data.uri;
+    } else {
+      const rkey = uri.split('/').pop()!;
+      const cur = await agent.com.atproto.repo.getRecord({ repo: this.did, collection: 'app.bsky.graph.starterpack', rkey });
+      const rec: any = cur.data.value;
+      listUri = rec.list;
+      await agent.com.atproto.repo.putRecord({
+        repo: this.did,
+        collection: 'app.bsky.graph.starterpack',
+        rkey,
+        record: { ...rec, name: input.name, description: input.description || undefined, feeds: input.feedUris ? feeds : rec.feeds, updatedAt: now },
+        swapRecord: cur.data.cid,
+      });
+    }
+    if (input.memberIds) {
+      const current = await this.allListMembers(listUri);
+      const want = new Set(input.memberIds);
+      const have = new Set(current.map((m) => m.profile.id));
+      const writes: any[] = [
+        ...input.memberIds.filter((d) => !have.has(d)).map((d) => ({ $type: 'com.atproto.repo.applyWrites#create', collection: 'app.bsky.graph.listitem', value: { $type: 'app.bsky.graph.listitem', subject: d, list: listUri, createdAt: now } })),
+        ...current.filter((m) => !want.has(m.profile.id)).map((m) => ({ $type: 'com.atproto.repo.applyWrites#delete', collection: 'app.bsky.graph.listitem', rkey: m.itemUri.split('/').pop() })),
+      ];
+      for (const part of chunks(writes, 100)) await agent.com.atproto.repo.applyWrites({ repo: this.did, writes: part });
+    }
+    return uri;
+  }
+
+  async deleteStarterPack(uri: string) {
+    const agent = await this.ready();
+    const rkey = uri.split('/').pop()!;
+    const cur = await agent.com.atproto.repo.getRecord({ repo: this.did, collection: 'app.bsky.graph.starterpack', rkey });
+    await agent.com.atproto.repo.deleteRecord({ repo: this.did, collection: 'app.bsky.graph.starterpack', rkey });
+    const listUri: string | undefined = (cur.data.value as any)?.list;
+    if (listUri?.startsWith(`at://${this.did}/`)) await agent.app.bsky.graph.list.delete({ repo: this.did, rkey: listUri.split('/').pop()! }).catch(() => undefined);
+  }
+
+  async followAll(profiles: UProfile[]): Promise<number> {
+    const agent = await this.ready();
+    const now = new Date().toISOString();
+    const todo = profiles.filter((p) => p.id !== this.did && !p.relationship?.following && !p.relationship?.blocking);
+    for (const part of chunks(todo, 100)) {
+      await agent.com.atproto.repo.applyWrites({
+        repo: this.did,
+        writes: part.map((p) => ({ $type: 'com.atproto.repo.applyWrites#create', collection: 'app.bsky.graph.follow', value: { $type: 'app.bsky.graph.follow', subject: p.id, createdAt: now } })),
+      });
+    }
+    return todo.length;
+  }
+
+  // ---------------- Antwort-/Zitier-Einstellungen nachträglich ----------------
+
+  private async gateRecord(collection: 'app.bsky.feed.threadgate' | 'app.bsky.feed.postgate', postUri: string) {
+    const agent = await this.ready();
+    const rkey = postUri.split('/').pop()!;
+    const r = await agent.com.atproto.repo.getRecord({ repo: this.did, collection, rkey }).catch(() => null);
+    return { rkey, value: (r?.data.value as any) ?? null, cid: r?.data.cid };
+  }
+
+  async getInteractionSettings(post: UPost): Promise<UInteractionSettings> {
+    const [tg, pg] = await Promise.all([this.gateRecord('app.bsky.feed.threadgate', post.id), this.gateRecord('app.bsky.feed.postgate', post.id)]);
+    return {
+      replies: tg.value ? rulesToAllow(tg.value.allow) : null,
+      quotesDisabled: !!pg.value?.embeddingRules?.some((r: any) => r.$type?.endsWith('disableRule')),
+    };
+  }
+
+  /** Threadgate schreiben oder – wenn nichts mehr einzuschränken ist – löschen */
+  private async writeThreadgate(postUri: string, allow: any[] | undefined, hiddenReplies: string[]) {
+    const agent = await this.ready();
+    const { rkey, value } = await this.gateRecord('app.bsky.feed.threadgate', postUri);
+    if (allow === undefined && !hiddenReplies.length) {
+      if (value) await agent.com.atproto.repo.deleteRecord({ repo: this.did, collection: 'app.bsky.feed.threadgate', rkey });
+      return;
+    }
+    await agent.com.atproto.repo.putRecord({
+      repo: this.did,
+      collection: 'app.bsky.feed.threadgate',
+      rkey,
+      record: { $type: 'app.bsky.feed.threadgate', post: postUri, allow, hiddenReplies: hiddenReplies.length ? hiddenReplies : undefined, createdAt: value?.createdAt ?? new Date().toISOString() },
+    });
+  }
+
+  async setInteractionSettings(post: UPost, settings: UInteractionSettings) {
+    if (!post.isOwn) throw new Error('Nur bei eigenen Beiträgen möglich.');
+    const agent = await this.ready();
+    const tg = await this.gateRecord('app.bsky.feed.threadgate', post.id);
+    await this.writeThreadgate(post.id, settings.replies === null ? undefined : allowToRules(settings.replies), tg.value?.hiddenReplies ?? []);
+    const pg = await this.gateRecord('app.bsky.feed.postgate', post.id);
+    const detached: string[] = pg.value?.detachedEmbeddingUris ?? [];
+    if (!settings.quotesDisabled && !detached.length) {
+      if (pg.value) await agent.com.atproto.repo.deleteRecord({ repo: this.did, collection: 'app.bsky.feed.postgate', rkey: pg.rkey });
+    } else {
+      await agent.com.atproto.repo.putRecord({
+        repo: this.did,
+        collection: 'app.bsky.feed.postgate',
+        rkey: pg.rkey,
+        record: {
+          $type: 'app.bsky.feed.postgate',
+          post: post.id,
+          embeddingRules: settings.quotesDisabled ? [{ $type: 'app.bsky.feed.postgate#disableRule' }] : [],
+          detachedEmbeddingUris: detached.length ? detached : undefined,
+          createdAt: pg.value?.createdAt ?? new Date().toISOString(),
+        },
+      });
+    }
+  }
+
+  async hideReply(reply: UPost, hide: boolean) {
+    const root = reply.replyRoot?.id;
+    if (!root || !root.startsWith(`at://${this.did}/`)) throw new Error('Antworten lassen sich nur in eigenen Threads ausblenden.');
+    const tg = await this.gateRecord('app.bsky.feed.threadgate', root);
+    const hidden = new Set<string>(tg.value?.hiddenReplies ?? []);
+    if (hide) hidden.add(reply.id);
+    else hidden.delete(reply.id);
+    await this.writeThreadgate(root, tg.value ? tg.value.allow : undefined, [...hidden]);
   }
   async deleteList(listId: string) {
     const agent = await this.ready();
@@ -1365,6 +1624,38 @@ export function segmentsFrom(rt: RichText): RichSegment[] {
     else out.push({ kind: 'text', text: seg.text });
   }
   return out;
+}
+
+/** Bluesky-Verifizierung: blaues Häkchen bzw. vertrauenswürdige Prüfstelle */
+export function verificationOf(p: any): 'verified' | 'verifier' | undefined {
+  const v = p?.verification;
+  if (!v) return undefined;
+  if (v.trustedVerifierStatus === 'valid') return 'verifier';
+  if (v.verifiedStatus === 'valid') return 'verified';
+  return undefined;
+}
+
+const REPLY_RULE: Record<string, string> = {
+  mention: 'app.bsky.feed.threadgate#mentionRule',
+  following: 'app.bsky.feed.threadgate#followingRule',
+  followers: 'app.bsky.feed.threadgate#followerRule',
+};
+
+export function allowToRules(replies: string[]): any[] {
+  return replies.map((g) => (g.startsWith('list:') ? { $type: 'app.bsky.feed.threadgate#listRule', list: g.slice(5) } : { $type: REPLY_RULE[g] })).filter((r) => r.$type);
+}
+
+export function rulesToAllow(allow: any[] | undefined): string[] | null {
+  if (!allow) return null;
+  return allow
+    .map((a) => {
+      if (a.$type?.endsWith('mentionRule')) return 'mention';
+      if (a.$type?.endsWith('followingRule')) return 'following';
+      if (a.$type?.endsWith('followerRule')) return 'followers';
+      if (a.$type?.endsWith('listRule')) return `list:${a.list}`;
+      return '';
+    })
+    .filter(Boolean);
 }
 
 function describeThreadgate(record: any): string | undefined {

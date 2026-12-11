@@ -23,6 +23,8 @@ import { AboutPage, ModerationPage, NotFoundPage, SharePage } from './pages/Misc
 import { LivePage } from './pages/Live';
 import { ColumnsPage } from './pages/Columns';
 import { CollectionPage } from './pages/Collections';
+import { StarterPackPage } from './pages/StarterPacks';
+import { NotificationRequestsPage, ScheduledPostsPage } from './pages/MastodonTools';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ReportsPage } from './pages/Reports';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -171,6 +173,9 @@ export function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/columns" element={<ColumnsPage />} />
             <Route path="/collection/:accountId/:id" element={<CollectionPage />} />
+            <Route path="/starterpack/:accountId/:uri" element={<StarterPackPage />} />
+            <Route path="/scheduled/:accountId" element={<ScheduledPostsPage />} />
+            <Route path="/notification-requests/:accountId" element={<NotificationRequestsPage />} />
             <Route path="/mix/:mixId" element={<HomePage />} />
             <Route path="/home/:accountId" element={<HomePage />} />
             <Route path="/feed/:accountId/:feedId" element={<AccountFeedPage />} />

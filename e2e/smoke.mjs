@@ -29,6 +29,7 @@ const ago = (min) => new Date(now - min * 60_000).toISOString();
 const img = (seed, w = 800, h = 500) => `https://img.test/${seed}-${w}x${h}.svg`;
 
 const bskyAuthor = (n, name) => ({ did: `did:plc:${n}`, handle: `${n}.bsky.social`, displayName: name, avatar: img(`av-${n}`, 100, 100) });
+const CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 const bskyPost = (n, author, min, text, extra = {}) => ({
   uri: `at://${author.did}/app.bsky.feed.post/${n}`,
   cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
@@ -44,7 +45,7 @@ const bskyPost = (n, author, min, text, extra = {}) => ({
   ...extra,
 });
 
-const ana = bskyAuthor('ana', 'Ana Sternfeld');
+const ana = { ...bskyAuthor('ana', 'Ana Sternfeld'), verification: { verifications: [], verifiedStatus: 'valid', trustedVerifierStatus: 'none' } };
 const ben = bskyAuthor('ben', 'Ben Orbit');
 const timeline = {
   feed: [
@@ -162,7 +163,7 @@ function buildRoutes() {
   r['bsky.test/xrpc/app.bsky.feed.getPostThread'] = J({
           thread: {
             $type: 'app.bsky.feed.defs#threadViewPost',
-            post: timeline.feed[0].post,
+            post: { ...timeline.feed[0].post, threadgate: { uri: 'at://did:plc:ana/app.bsky.feed.threadgate/p1', cid: CID, record: { $type: 'app.bsky.feed.threadgate', post: 'at://did:plc:ana/app.bsky.feed.post/p1', hiddenReplies: ['at://did:plc:ben/app.bsky.feed.post/r1'], createdAt: ago(5) }, lists: [] } },
             replies: [
               {
                 $type: 'app.bsky.feed.defs#threadViewPost',
@@ -275,6 +276,36 @@ function buildRoutes() {
   };
   r['mk.test/api/i'] = J({ id: '42', username: 'ich', unreadNotificationsCount: 0 });
   // Suche (für „Alle Konten“)
+  // 0.1.4: Starterpacks, Moderationslisten, geplante Beiträge, Mitteilungsanfragen, Server blockieren
+  const me = { did: 'did:plc:me', handle: 'ich.bsky.social', displayName: 'Ich' };
+  const refList = { uri: 'at://did:plc:me/app.bsky.graph.list/sl1', cid: CID, name: 'Astro-Starter', purpose: 'app.bsky.graph.defs#referencelist', listItemCount: 2, indexedAt: ago(100), creator: me };
+  const starterPack = {
+    uri: 'at://did:plc:me/app.bsky.graph.starterpack/sp1',
+    cid: CID,
+    record: { $type: 'app.bsky.graph.starterpack', name: 'Astro-Starter', description: 'Die besten Konten rund um Sterne und Nachthimmel.', list: refList.uri, createdAt: ago(100) },
+    creator: me,
+    list: refList,
+    joinedAllTimeCount: 128,
+    feeds: [],
+    indexedAt: ago(100),
+  };
+  r['bsky.test/xrpc/app.bsky.graph.getStarterPack'] = J({ starterPack });
+  r['bsky.test/xrpc/app.bsky.graph.getActorStarterPacks'] = J({ starterPacks: [{ ...starterPack, record: starterPack.record, listItemCount: 2 }] });
+  r['bsky.test/xrpc/app.bsky.graph.getList'] = J({
+    list: refList,
+    items: [
+      { uri: 'at://did:plc:me/app.bsky.graph.listitem/1', subject: { ...ana, viewer: { following: 'at://did:plc:me/app.bsky.graph.follow/9' } } },
+      { uri: 'at://did:plc:me/app.bsky.graph.listitem/2', subject: { ...ben, viewer: {} } },
+    ],
+  });
+  r['bsky.test/xrpc/com.atproto.repo.applyWrites'] = J({ results: [] });
+  const modList = { uri: 'at://did:plc:ben/app.bsky.graph.list/ml1', cid: CID, name: 'Spam-Blocker', purpose: 'app.bsky.graph.defs#modlist', listItemCount: 512, indexedAt: ago(100), creator: ben, viewer: { blocked: 'at://did:plc:me/app.bsky.graph.listblock/1' } };
+  r['bsky.test/xrpc/app.bsky.graph.getListBlocks'] = J({ lists: [modList] });
+  r['bsky.test/xrpc/app.bsky.graph.getListMutes'] = J({ lists: [] });
+  r['masto.test/api/v1/scheduled_statuses'] = { ...J([{ id: '77', scheduled_at: new Date(Date.now() + 86400_000).toISOString(), params: { text: 'Geplanter Gruß zur Sternennacht 🌠', visibility: 'public' }, media_attachments: [] }]), paged: false };
+  r['masto.test/api/v1/notifications/requests'] = { ...J([{ id: '31', notifications_count: '2', updated_at: ago(30), account: { id: '9', username: 'fremd', acct: 'fremd@far.example', display_name: 'Fremde Person', url: 'https://far.example/@fremd', avatar: img('fremd', 100, 100), emojis: [], fields: [] } }]), paged: false };
+  r['masto.test/api/v2/notifications/policy'] = { ...J({ for_not_following: 'accept', for_not_followers: 'accept', for_new_accounts: 'filter', for_private_mentions: 'filter', for_limited_accounts: 'filter', summary: { pending_requests_count: 1, pending_notifications_count: 2 } }), paged: false };
+  r['masto.test/api/v1/domain_blocks'] = { ...J(['spam.example']), paged: false };
   r['bsky.test/xrpc/app.bsky.feed.searchPosts'] = J({ posts: [bskyPost('s1', ben, 50, 'Sternschnuppen über Bayern heute 🌠')] });
   r['bsky.test/xrpc/app.bsky.actor.searchActors'] = J({ actors: [] });
   r['masto.test/api/v2/search'] = J({ accounts: [], hashtags: [{ name: 'sterne', url: 'https://masto.test/tags/sterne', history: [] }], statuses: [status('601', clara, 40, '<p>Polarlicht heute Nacht über Norddeutschland – Sterne überall</p>')] });
@@ -515,6 +546,10 @@ await run('desktop', { width: 1360, height: 900 }, 'light', async (page, app) =>
   await shot(page, '02-mix');
 
   await go(page, '/post/acc_b/' + encodeURIComponent('at://did:plc:ana/app.bsky.feed.post/p1'));
+  // Vom Autor ausgeblendete Antworten sind eingeklappt
+  await page.getByText('1 vom Autor ausgeblendete Antwort anzeigen').waitFor();
+  if (await page.getByText('Wahnsinn, welches Objektiv?').count()) throw new Error('Ausgeblendete Antwort wird direkt angezeigt');
+  await page.getByText('1 vom Autor ausgeblendete Antwort anzeigen').click();
   await page.getByText('14 mm f/1.8').first().waitFor();
   // Thread derselben Person ist nummeriert
   await page.locator('.post', { hasText: 'Zelt stand auf 2.400 m' }).locator('.thread-pos', { hasText: '2/2' }).waitFor();
@@ -584,6 +619,59 @@ await run('desktop', { width: 1360, height: 900 }, 'light', async (page, app) =>
   await go(page, '/moderation/acc_b');
   await page.getByRole('tab', { name: 'Wörter' }).click();
   await page.getByText('Text und Hashtags · unbegrenzt').first().waitFor();
+});
+
+await run('neu-014', { width: 1360, height: 900 }, 'light', async (page) => {
+  // Bluesky: Verifizierungshäkchen
+  await page.getByText('Gestern Abend die Milchstraße').first().waitFor();
+  await page.locator('.post', { hasText: 'Gestern Abend die Milchstraße' }).locator('.verified-badge').first().waitFor();
+
+  // Starterpack: ansehen und allen folgen
+  await go(page, '/starterpack/acc_b/' + encodeURIComponent('at://did:plc:me/app.bsky.graph.starterpack/sp1'));
+  await page.getByText('Die besten Konten rund um Sterne').waitFor();
+  await page.getByText('Ben Orbit').first().waitFor();
+  await shot(page, '20-starterpack');
+  await page.getByRole('button', { name: 'Allen folgen (1)' }).click();
+  await page.getByText('Du folgst jetzt 1 weiteren Konto').waitFor();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByText('Starterpack bearbeiten').waitFor();
+  await page.locator('.modal .chip', { hasText: '@ben.bsky.social' }).waitFor();
+  await page.waitForTimeout(300);
+  await shot(page, '20b-starterpack-bearbeiten');
+  await page.keyboard.press('Escape');
+
+  // Moderationslisten
+  await go(page, '/moderation/acc_b');
+  await page.getByRole('tab', { name: 'Listen' }).click();
+  await page.getByText('Spam-Blocker').waitFor();
+  await shot(page, '21-moderationslisten');
+
+  // Mastodon: Server blockieren und stummschalten
+  await go(page, '/moderation/acc_m');
+  await page.getByRole('tab', { name: 'Server' }).click();
+  await page.getByText('spam.example').waitFor();
+  await page.getByLabel('Server', { exact: true }).fill('https://laut.example/about');
+  await page.getByRole('button', { name: 'Stummschalten' }).click();
+  await page.locator('.feed-row', { hasText: 'laut.example' }).waitFor();
+  await shot(page, '22-server');
+
+  // Geplante Beiträge
+  await go(page, '/scheduled/acc_m');
+  await page.getByText('Geplanter Gruß zur Sternennacht').waitFor();
+  await page.getByRole('button', { name: 'Zeitpunkt ändern' }).click();
+  await page.getByLabel('Veröffentlichen am').waitFor();
+  await shot(page, '23-geplant');
+  await page.keyboard.press('Escape');
+
+  // Mitteilungsanfragen
+  await go(page, '/notifications');
+  await page.getByText('1 Mitteilungsanfrage').waitFor();
+  await page.getByText('1 Mitteilungsanfrage').click();
+  await page.getByText('Fremde Person').waitFor();
+  await shot(page, '24-mitteilungsanfragen');
+  await page.getByRole('tab', { name: 'Einstellungen' }).click();
+  await page.getByText('Neue Konten').waitFor();
+  await shot(page, '25-mitteilungs-einstellungen');
 });
 
 await run('dunkel-schmal', { width: 900, height: 1000 }, 'dark', async (page) => {

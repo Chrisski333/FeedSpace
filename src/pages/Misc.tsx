@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { apiFamily, getClient } from '../api/registry';
+import { ModListsTab, ServersTab } from './ModerationExtras';
 import { FiltersTab, LabelersTab, MutedWordsTab } from './Filters';
 import { Icon } from '../icons/Icon';
 import { ICON_NAMES } from '../icons/iconset';
@@ -13,7 +14,9 @@ import { ProfileRow } from './Profile';
 
 export function ModerationPage() {
   const { accountId = '' } = useParams();
-  const [tab, setTab] = useState<'mutes' | 'blocks' | 'requests' | 'words' | 'filters' | 'labelers'>('mutes');
+  const [tab, setTab] = useState<'mutes' | 'blocks' | 'requests' | 'words' | 'filters' | 'labelers' | 'modlists' | 'servers'>(
+    (useSearchParams()[0].get('tab') as 'mutes') || 'mutes',
+  );
   useTitle('Moderation');
   const client = getClient(accountId);
   const bsky = apiFamily(client.account) === 'bsky';
@@ -44,12 +47,16 @@ export function ModerationPage() {
             ...(bsky && client.getMutedWords ? [{ id: 'words', label: 'Wörter' }] : []),
             ...(client.getFilters ? [{ id: 'filters', label: 'Filter' }] : []),
             ...(bsky && client.getLabelers ? [{ id: 'labelers', label: 'Labeler' }] : []),
+            ...(bsky && client.getModListSubscriptions ? [{ id: 'modlists', label: 'Listen' }] : []),
+            ...(client.account.protocol === 'activitypub' && apiFamily(client.account) !== 'lemmy' ? [{ id: 'servers', label: 'Server' }] : []),
           ]}
         />
       </PageHeader>
       {tab === 'words' && <MutedWordsTab accountId={accountId} />}
       {tab === 'filters' && <FiltersTab accountId={accountId} />}
       {tab === 'labelers' && <LabelersTab accountId={accountId} />}
+      {tab === 'modlists' && <ModListsTab accountId={accountId} />}
+      {tab === 'servers' && <ServersTab accountId={accountId} />}
       {listTab && items.map((p) => (
         <ProfileRow
           key={p.id}

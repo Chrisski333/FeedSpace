@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UProfile, UProfileDetails } from '../api/types';
 import type { AuthorFeedFilter } from '../api/client';
-import { getClient, isMastodon } from '../api/registry';
+import { apiFamily, getClient, isMastodon } from '../api/registry';
 import { Icon } from '../icons/Icon';
 import { useAccounts } from '../state/accounts';
 import { errorMessage, toast, useUi } from '../state/ui';
@@ -14,9 +14,13 @@ import { copyText } from '../lib/actions';
 import { useTitle } from '../lib/hooks';
 import { FeedView } from '../components/Feed';
 import { RichText, DisplayName } from '../components/RichText';
-import { Avatar, Empty, ErrorBox, LoadMore, Loading, Modal, PageHeader, SettingRow, Switch, Tabs, useConfirm, useMenu } from '../components/ui';
+import { Avatar, Empty, ErrorBox, LoadMore, Loading, Modal, PageHeader, SettingRow, Switch, Tabs, useConfirm, useMenu, type MenuItem } from '../components/ui';
 import { ReportDialog } from '../components/ReportDialog';
 import { AddToCollectionDialog, ProfileCollections } from './Collections';
+import { ProfileStarterPacks } from './StarterPacks';
+import { authorDomain } from '../lib/domains';
+import { hasDomainBlocks } from '../lib/mastoFeatures';
+import { accountDomain, blockDomainVia, isDomainMuted, toggleDomainMute } from '../lib/domainActions';
 
 export function ProfileRow({ profile, right }: { profile: UProfile; right?: React.ReactNode }) {
   return (
@@ -24,7 +28,7 @@ export function ProfileRow({ profile, right }: { profile: UProfile; right?: Reac
       <Avatar src={profile.avatar} name={profile.displayName} size={44} />
       <div className="who">
         <div className="name">
-          <DisplayName name={profile.displayName} emojis={profile.emojis} />
+          <DisplayName name={profile.displayName} emojis={profile.emojis} verified={profile.verified} />
         </div>
         <div className="handle">
           @{profile.handle}
@@ -47,7 +51,7 @@ export function ProfilePage() {
   const openComposer = useUi((s) => s.openComposer);
   const menu = useMenu();
   const { confirm, node: confirmNode } = useConfirm();
-  const [tab, setTab] = useState<AuthorFeedFilter | 'grid' | 'collections'>('posts');
+  const [tab, setTab] = useState<AuthorFeedFilter | 'grid' | 'collections' | 'starterpacks'>('posts');
   const [collectionPicker, setCollectionPicker] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -60,7 +64,7 @@ export function ProfilePage() {
 
   const sources = useMemo(
     () =>
-      p && tab !== 'grid' && tab !== 'collections'
+      p && tab !== 'grid' && tab !== 'collections' && tab !== 'starterpacks'
         ? [{ key: `profile:${accountId}:${p.id}:${tab}`, fetch: (c?: string) => getClient(accountId).getAuthorFeed(p.id, tab, c) }]
         : [],
     [p, tab, accountId],
@@ -82,6 +86,8 @@ export function ProfilePage() {
   const rel = p?.relationship;
   const otherSame = allAccounts.filter((a) => a.id !== accountId && a.protocol === account.protocol);
 
+  const profileServer = p && account.protocol === 'activitypub' && !p.isSelf && apiFamily(account) !== 'lemmy' ? authorDomain(p) : undefined;
+  const serverDomain = profileServer && profileServer !== accountDomain(account.server) ? profileServer : undefined;
   const openMenu = (e: React.MouseEvent<HTMLElement>) => {
     if (!p) return;
     menu.open(e, [
@@ -110,6 +116,22 @@ export function ProfilePage() {
         },
       },
       { icon: 'flag', label: 'Konto melden', hidden: p.isSelf, onClick: () => setReporting(true) },
+      ...(serverDomain
+        ? ([
+            { separator: true, label: '' },
+            { icon: 'server', label: isDomainMuted(serverDomain) ? `${serverDomain} nicht mehr stummschalten` : `Server ${serverDomain} stummschalten`, onClick: () => toggleDomainMute(serverDomain) },
+            {
+              icon: 'block',
+              label: `Server ${serverDomain} blockieren …`,
+              danger: true,
+              hidden: !client.blockDomain || !hasDomainBlocks(account),
+              onClick: async () => {
+                if (await confirm(`Den ganzen Server ${serverDomain} blockieren? Du siehst nichts mehr von dort, und Follower von diesem Server werden entfernt.`, 'Server blockieren', true))
+                  blockDomainVia(accountId, serverDomain);
+              },
+            },
+          ] as MenuItem[])
+        : []),
       ...(otherSame.length
         ? [
             { separator: true, label: '' },
@@ -141,13 +163,14 @@ export function ProfilePage() {
     { id: 'media', label: 'Medien' },
     ...(client.features.likesTab && p?.isSelf ? [{ id: 'likes', label: 'Likes' }] : []),
     ...(client.features.collections ? [{ id: 'collections', label: 'Collections' }] : []),
+    ...(apiFamily(account) === 'bsky' ? [{ id: 'starterpacks', label: 'Starterpacks' }] : []),
   ];
 
   return (
     <>
       <PageHeader
         back
-        title={p ? <DisplayName name={p.displayName} emojis={p.emojis} /> : 'Profil'}
+        title={p ? <DisplayName name={p.displayName} emojis={p.emojis} verified={p.verified} /> : 'Profil'}
         subtitle={p?.postsCount !== undefined ? `${compactNumber(p.postsCount)} Beiträge` : undefined}
       />
       {q.isLoading && <Loading />}
@@ -204,7 +227,7 @@ export function ProfilePage() {
               </div>
             </div>
             <h2 className="profile-name">
-              <DisplayName name={p.displayName} emojis={p.emojis} />
+              <DisplayName name={p.displayName} emojis={p.emojis} verified={p.verified} />
             </h2>
             <div className="profile-handle">
               @{p.handle}
@@ -250,6 +273,8 @@ export function ProfilePage() {
             <Empty title="Du wurdest blockiert" icon="block" />
           ) : tab === 'grid' ? (
             <PhotoGrid accountId={accountId} actorId={p.id} />
+          ) : tab === 'starterpacks' ? (
+            <ProfileStarterPacks accountId={accountId} actorId={p.id} isSelf={p.isSelf} />
           ) : tab === 'collections' ? (
             <ProfileCollections accountId={accountId} actorId={p.id} isSelf={p.isSelf} />
           ) : (

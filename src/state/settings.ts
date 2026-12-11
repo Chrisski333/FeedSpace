@@ -34,6 +34,8 @@ export interface Settings {
   showReplyParents: boolean;
   /** Automatisch nach neuen Versionen suchen (Desktop) */
   autoUpdate: boolean;
+  /** Lokal stummgeschaltete Fediverse-Server */
+  mutedDomains: string[];
 }
 
 interface SettingsStore extends Settings {
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   desktopNotifications: true,
   showReplyParents: true,
   autoUpdate: true,
+  mutedDomains: [],
 };
 
 export const useSettings = create<SettingsStore>()(

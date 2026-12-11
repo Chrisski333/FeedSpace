@@ -13,6 +13,12 @@ import type {
   UPost,
   UProfile,
   UProfileDetails,
+  UStarterPack,
+  UInteractionSettings,
+  UScheduledPost,
+  UNotificationRequest,
+  UNotificationPolicy,
+  UAuthor,
   UCollection,
   UReport,
   UMutedWord,
@@ -106,6 +112,37 @@ export interface NetworkClient {
   getReadMarker?(feedId: string): Promise<string | undefined>;
   setReadMarker?(feedId: string, postId: string): Promise<void>;
 
+  // Bluesky: Starterpacks
+  getStarterPacks?(actor: string): Promise<UStarterPack[]>;
+  getStarterPack?(uri: string): Promise<UStarterPack>;
+  saveStarterPack?(input: { uri?: string; name: string; description?: string; memberIds?: string[]; feedUris?: string[] }): Promise<string>;
+  deleteStarterPack?(uri: string): Promise<void>;
+  /** Allen Personen auf einmal folgen; liefert die Zahl neuer Follows */
+  followAll?(profiles: UProfile[]): Promise<number>;
+
+  // Bluesky: Moderationslisten
+  getListInfo?(listId: string): Promise<UList & { creator?: UAuthor; subscription?: 'mute' | 'block'; isOwn?: boolean }>;
+  getModListSubscriptions?(): Promise<(UList & { subscription: 'mute' | 'block'; creator?: UAuthor })[]>;
+  subscribeModList?(listId: string, mode: 'mute' | 'block' | 'none'): Promise<void>;
+
+  // Bluesky: Antwort-/Zitier-Einstellungen und ausgeblendete Antworten
+  getInteractionSettings?(post: UPost): Promise<UInteractionSettings>;
+  setInteractionSettings?(post: UPost, settings: UInteractionSettings): Promise<void>;
+  /** Antwort unter einem eigenen Thread aus- bzw. wieder einblenden */
+  hideReply?(reply: UPost, hide: boolean): Promise<void>;
+
+  // Mastodon: geplante Beiträge, Mitteilungsanfragen, Server-Blockaden
+  getScheduledPosts?(): Promise<UScheduledPost[]>;
+  reschedulePost?(id: string, scheduledAt: string): Promise<void>;
+  cancelScheduledPost?(id: string): Promise<void>;
+  getNotificationRequests?(): Promise<UNotificationRequest[]>;
+  answerNotificationRequest?(id: string, accept: boolean): Promise<void>;
+  getNotificationRequestItems?(accountId: string): Promise<UNotification[]>;
+  getNotificationPolicy?(): Promise<UNotificationPolicy>;
+  setNotificationPolicy?(policy: Partial<UNotificationPolicy>): Promise<void>;
+  getBlockedDomains?(): Promise<string[]>;
+  blockDomain?(domain: string, block: boolean): Promise<void>;
+
   // Mastodon 4.6+: Collections (empfohlene Konten)
   getCollections?(actorId: string): Promise<UCollection[]>;
   getCollection?(id: string): Promise<{ collection: UCollection; accounts: UProfile[] }>;
@@ -150,7 +187,7 @@ export interface NetworkClient {
   getLists(actor?: string): Promise<UList[]>;
   getListFeed(listId: string, cursor?: string): Promise<Page<UPost>>;
   getListMembers(listId: string, cursor?: string): Promise<Page<UProfile>>;
-  createList(input: { name: string; description?: string }): Promise<UList>;
+  createList(input: { name: string; description?: string; purpose?: 'curate' | 'moderation' }): Promise<UList>;
   deleteList(listId: string): Promise<void>;
   addToList(listId: string, profile: UProfile): Promise<void>;
   removeFromList(listId: string, profile: UProfile): Promise<void>;

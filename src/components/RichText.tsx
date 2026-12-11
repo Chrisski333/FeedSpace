@@ -91,8 +91,50 @@ function shortenUrl(s: string): string {
 }
 
 /** Anzeigename inkl. Custom-Emojis (Mastodon) */
-export function DisplayName({ name, emojis, className }: { name: string; emojis?: { shortcode: string; url: string }[]; className?: string }) {
-  if (!emojis?.length || !name.includes(':')) return <span className={className}>{name}</span>;
+export function DisplayName({
+  name,
+  emojis,
+  className,
+  verified,
+}: {
+  name: string;
+  emojis?: { shortcode: string; url: string }[];
+  className?: string;
+  /** Bluesky: verifiziert bzw. vertrauenswürdige Prüfstelle */
+  verified?: 'verified' | 'verifier';
+}) {
+  const badge = verified ? <VerifiedBadge kind={verified} /> : null;
+  if (!emojis?.length || !name.includes(':'))
+    return (
+      <>
+        <span className={className}>{name}</span>
+        {badge}
+      </>
+    );
   const esc = name.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-  return <span className={className} dangerouslySetInnerHTML={{ __html: emojify(esc, emojis) }} />;
+  return (
+    <>
+      <span className={className} dangerouslySetInnerHTML={{ __html: emojify(esc, emojis) }} />
+      {badge}
+    </>
+  );
+}
+
+/** Blaues Häkchen (verifiziert) bzw. gezacktes Siegel (vertrauenswürdige Prüfstelle) wie bei Bluesky */
+export function VerifiedBadge({ kind }: { kind: 'verified' | 'verifier' }) {
+  const title = kind === 'verifier' ? 'Vertrauenswürdige Prüfstelle: kann andere Konten verifizieren' : 'Verifiziertes Konto';
+  return (
+    <svg className={`verified-badge ${kind}`} viewBox="0 0 24 24" width="1em" height="1em" role="img" aria-label={title}>
+      <title>{title}</title>
+      {kind === 'verifier' ? (
+        <path
+          fill="currentColor"
+          d="M12 1.6l2.4 1.8 3-.2 1 2.8 2.6 1.6-.7 2.9 1.3 2.7-2 2.2-.1 3-2.9.7-1.6 2.6-2.9-.7L12 22.4l-2.1-1.4-2.9.7-1.6-2.6-2.9-.7-.1-3-2-2.2 1.3-2.7-.7-2.9 2.6-1.6 1-2.8 3 .2Z"
+        />
+      ) : (
+        <circle cx="12" cy="12" r="10.5" fill="currentColor" />
+      )}
+      <path d="m7.4 12.4 3.1 3.1 6.1-6.6" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }

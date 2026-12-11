@@ -1,3 +1,4 @@
+import { hasNotificationRequests, hasScheduledPosts } from '../lib/mastoFeatures';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -98,6 +99,8 @@ export function AccountsPage() {
                 { separator: true, label: '' },
                 { icon: 'flag', label: 'Meldungen (Moderation) …', onClick: () => navigate(`/reports/${a.id}`), hidden: a.software !== 'lemmy' && a.software !== 'piefed' },
                 { icon: 'video', label: 'Livestreams …', onClick: () => navigate(`/live/${a.id}`), hidden: a.software !== 'peertube' },
+                { icon: 'clock', label: 'Geplante Beiträge …', onClick: () => navigate(`/scheduled/${a.id}`), hidden: !hasScheduledPosts(a) },
+                { icon: 'inbox', label: 'Mitteilungsanfragen …', onClick: () => navigate(`/notification-requests/${a.id}`), hidden: !hasNotificationRequests(a) },
                 { icon: 'block', label: 'Moderation & Filter …', onClick: () => navigate(`/moderation/${a.id}`) },
                 {
                   icon: 'login',

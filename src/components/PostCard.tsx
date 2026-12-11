@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { UPost } from '../api/types';
 import { Icon } from '../icons/Icon';
@@ -8,7 +8,11 @@ import { useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { useAccounts } from '../state/accounts';
 import { useRss } from '../state/rss';
-import { getClient } from '../api/registry';
+import { apiFamily, getClient } from '../api/registry';
+import { authorDomain } from '../lib/domains';
+import { accountDomain, blockDomainVia, isDomainMuted, toggleDomainMute } from '../lib/domainActions';
+import { InteractionSettingsDialog } from './InteractionSettings';
+import { hasDomainBlocks } from '../lib/mastoFeatures';
 import { compactNumber, fullTime, shortTime } from '../lib/time';
 import { feedPath, postPath, profilePath } from '../lib/routes';
 import { useSourceInfo } from '../lib/sources';
@@ -139,6 +143,8 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
   const [expanded, setExpanded] = useState(false);
   const [translation, setTranslation] = useState<{ html: string; detected?: string } | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [gating, setGating] = useState(false);
+  const qc = useQueryClient();
   const menu = useMenu();
   const { confirm, node: confirmNode } = useConfirm();
   const { ask: prompt, node: promptNode } = usePrompt();
@@ -149,6 +155,11 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
   const off = (a: NonNullable<UPost['disabledActions']>[number]) => !!post.disabledActions?.includes(a);
   const accountId = post.sourceId;
   const authorLink = isRss ? (post.author.url ?? '#') : profilePath(accountId, post.author.handle);
+  const isBsky = !!client && apiFamily(client.account) === 'bsky';
+  const canHideReply =
+    isBsky && post.isReply && !post.isOwn && !!client?.hideReply && !!post.replyRoot?.id.startsWith(`at://${client.account.userId}/`);
+  const authorServer = !isRss && post.protocol === 'activitypub' && !post.isOwn && client && apiFamily(client.account) !== 'lemmy' ? authorDomain(post.author) : undefined;
+  const domain = authorServer && authorServer !== accountDomain(client!.account.server) ? authorServer : undefined;
 
   const open = () => {
     if (focus) return;
@@ -210,6 +221,36 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
         { icon: 'pin', label: post.viewer.pinned ? 'Vom Profil lösen' : 'Am Profil anpinnen', onClick: () => pinPost(post), hidden: !post.isOwn || !client?.pinPost },
         { icon: 'edit', label: 'Bearbeiten', onClick: () => openComposer({ editOf: post }), hidden: !post.isOwn || !features?.edit },
         { icon: 'mute', label: post.viewer.threadMuted ? 'Unterhaltung nicht mehr stummschalten' : 'Unterhaltung stummschalten', onClick: () => muteThread(post), hidden: !client?.muteThread },
+        { icon: 'sliders', label: 'Wer darf antworten/zitieren …', onClick: () => setGating(true), hidden: !post.isOwn || !isBsky || !client?.setInteractionSettings },
+        {
+          icon: post.hiddenByAuthor ? 'eye' : 'eye-off',
+          label: post.hiddenByAuthor ? 'Antwort wieder einblenden' : 'Antwort ausblenden',
+          hidden: !canHideReply,
+          onClick: async () => {
+            try {
+              await client!.hideReply!(post, !post.hiddenByAuthor);
+              useUi.getState().toast(post.hiddenByAuthor ? 'Antwort wird wieder angezeigt' : 'Antwort ausgeblendet', 'success');
+              qc.invalidateQueries({ queryKey: ['thread', accountId] });
+            } catch (err) {
+              useUi.getState().toast(err instanceof Error ? err.message : 'Fehlgeschlagen', 'error');
+            }
+          },
+        },
+        ...(domain
+          ? ([
+              { icon: 'server', label: isDomainMuted(domain) ? `${domain} nicht mehr stummschalten` : `Server ${domain} stummschalten`, onClick: () => toggleDomainMute(domain) },
+              {
+                icon: 'block',
+                label: `Server ${domain} blockieren …`,
+                danger: true,
+                hidden: !client?.blockDomain || !hasDomainBlocks(client.account),
+                onClick: async () => {
+                  if (await confirm(`Den ganzen Server ${domain} für @${client!.account.handle} blockieren? Du siehst nichts mehr von dort, und Follower von diesem Server werden entfernt.`, 'Server blockieren', true))
+                    blockDomainVia(accountId, domain);
+                },
+              },
+            ] as MenuItem[])
+          : []),
         {
           icon: 'trash',
           label: 'Löschen',
@@ -486,7 +527,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
           </Link>
           <div className="who">
             <Link to={authorLink} className="name">
-              <DisplayName name={post.author.displayName} emojis={post.author.emojis} />
+              <DisplayName name={post.author.displayName} emojis={post.author.emojis} verified={post.author.verified} />
             </Link>
             <span className="handle">@{post.author.handle}</span>
           </div>
@@ -536,6 +577,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
         {confirmNode}
         {promptNode}
         {reporting && <ReportDialog sourceId={post.sourceId} target={{ post }} onClose={() => setReporting(false)} />}
+        {gating && <InteractionSettingsDialog post={post} onClose={() => setGating(false)} />}
       </article>
     );
   }
@@ -558,7 +600,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
         {context}
         <div className="post-head">
           <Link to={authorLink} className="name" onClick={(e) => e.stopPropagation()} target={isRss ? '_blank' : undefined}>
-            <DisplayName name={post.author.displayName} emojis={post.author.emojis} />
+            <DisplayName name={post.author.displayName} emojis={post.author.emojis} verified={post.author.verified} />
           </Link>
           {!isRss && <span className="handle">@{post.author.handle}</span>}
           {isRss && post.author.handle && <span className="handle">{post.author.handle}</span>}
@@ -585,6 +627,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
       {confirmNode}
       {promptNode}
       {reporting && <ReportDialog sourceId={post.sourceId} target={{ post }} onClose={() => setReporting(false)} />}
+        {gating && <InteractionSettingsDialog post={post} onClose={() => setGating(false)} />}
     </article>
   );
 }

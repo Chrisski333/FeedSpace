@@ -33,6 +33,10 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 ### Konten & Netzwerke
 - **Beliebig viele Konten je Netzwerk** – z. B. zwei Bluesky-, drei Mastodon- und ein Pixelfed-Konto gleichzeitig.
 - **Bluesky / AT Protocol**: Anmeldung per App-Passwort (inkl. 2FA-Code), automatische PDS-Erkennung, eigene PDS möglich.
+  - **Verifizierungshäkchen** für verifizierte Konten und Verifizierungsstellen (z. B. Medienhäuser) an Namen in Beiträgen, Profilen und Mitteilungen.
+  - **Starterpacks**: im Profil ansehen, allen Konten mit einem Klick folgen (die Feeds werden mitgespeichert), eigene Starterpacks mit bis zu 150 Konten und drei Feeds anlegen, bearbeiten und löschen.
+  - **Moderationslisten**: Listen anderer abonnieren, um alle Konten darauf stummzuschalten oder zu blockieren, eigene Moderationslisten anlegen.
+  - **Antwort- und Zitier-Einstellungen nachträglich ändern** (alle, niemand, Erwähnte, Gefolgte, Follower, Listen; Zitieren erlauben) und **Antworten unter eigenen Beiträgen ausblenden** – ausgeblendete Antworten erscheinen eingeklappt am Ende des Threads.
 - **Spark** (Fotos & Kurzvideos, eigene `so.sprk.*`-Lexika über den Spark-AppView, Feeds speichern) – Anmeldung wie bei Bluesky mit Handle und App-Passwort.
 - **Skylight** (Kurzvideos): Skylight hat keine eigene Server-Schnittstelle, sondern speichert Videos als Bluesky-Beiträge. FeedSpace übernimmt die Feeds der Skylight-App – „Für dich“ (Skylight-Feed `en-vids`), „Folge ich“, „Stories“ (Videos der letzten 24 Stunden), „Entdecken“, „Live“ (Stream.place), Hashtags – jeweils nur mit Videos (ohne GIFs), dazu ein Video-Raster im Profil, „Mehr/Weniger davon“ für Feeds und die Skylight-Auffindbarkeit eigener Feeds.
 - **Mastodon, Pixelfed, Akkoma, Pleroma, GoToSocial, Friendica, Sharkey, Iceshrimp, Hometown, glitch-soc** über die Mastodon-kompatible API: Anmeldung per OAuth (mit PKCE) oder Zugriffstoken. Die Server-Software und ihre Limits (Zeichen, Anhänge, Umfragen, Übersetzung, Zitate) werden automatisch erkannt und bei jedem Start aktualisiert.
@@ -41,6 +45,9 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
   - **Neue Profilbearbeitung** (`/api/v1/profile`): Zusatzfelder, Beschreibungen für Profilbild und Banner, Folgeanfragen, Bot-Kennzeichnung, Auffindbarkeit, Durchsuchbarkeit.
   - **Serverseitige Filter der Startseite**: Blendet ein kombinierter Feed Antworten oder Boosts aus, filtert schon der Server.
   - **Konto anlegen aus der App** über die neue OAuth-Registrierung (sofern der Server sie anbietet); die Anmeldung erzwingt die Kontoauswahl.
+  - **Geplante Beiträge verwalten**: Zeitpunkt ändern oder zurückziehen.
+  - **Mitteilungsanfragen**: gefilterte Mitteilungen von Fremden ansehen, annehmen oder verwerfen; Hinweis über den Mitteilungen und Einstellungen, wessen Mitteilungen angenommen, gefiltert oder ignoriert werden.
+  - **Ganze Server blockieren** (serverseitig) oder **stummschalten** (nur in FeedSpace, für alle Fediverse-Konten) – über das Menü an Beiträgen und Profilen oder unter „Moderation → Server“.
   - **Ersatztexte für neue Mitteilungsarten**, die FeedSpace noch nicht kennt, Hinweise auf unbestätigte Handles, Einstellung „Inhaltswarnung standardmäßig an“, Konten, die noch auf Freischaltung warten, und Anmeldefehler mit HTTP 422.
 - **Misskey** (und CherryPick u. a.) über die native Misskey-API: Anmeldung per MiAuth; MFM-Formatierung, Renotes und Zitate, Reaktionen (als Likes gezählt), Kanäle, Antennen, Listen, Favoriten, Chats.
 - **Lemmy und PieFed**: Anmeldung mit Benutzername und Passwort (inkl. 2FA); Beiträge mit Titel in Communities, verschachtelte Kommentare, **Up- und Downvotes**, Communities suchen, öffnen und abonnieren, Gespeichertes, private Nachrichten. **Moderation** eigener Communities: Beiträge und Kommentare entfernen/wiederherstellen, sperren, anheften, Personen verbannen und **Meldungen** bearbeiten.
@@ -62,7 +69,7 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 - **Antworten mit Kontext**: Über einer Antwort steht – mit einer Linie verbunden – der Beitrag, auf den sie sich bezieht, bei längeren Threads auch der Anfang mit „Thread ansehen“. Threads, die eine Person fortsetzt, sind nummeriert („2/5“). Beiträge, die so schon als Kontext erscheinen, werden nicht noch einmal einzeln gezeigt.
 - **Inhaltswarnungen** (Mastodon) und **Labels** (Bluesky) mit verschleierten Medien, Mastodon-Filter (ausblenden/warnen), Custom-Emojis, Umfragen mit Abstimmung.
 - Profile mit Banner, Feldern (inkl. verifizierter Links), Follower-Listen, Folgen/Entfolgen, Folgeanfragen, Stummschalten, Blockieren, Benachrichtigung bei neuen Beiträgen, Listen verwalten, **Profil bearbeiten**. Pixelfed-Profile als **Fotoraster**.
-- **Moderation & Filter** je Konto: stummgeschaltete und blockierte Konten, **Mastodon-Filter** anlegen und bearbeiten, **stummgeschaltete Wörter** und **Labeler-Abos** bei Bluesky (inkl. Einstellung je Label) – sie werden auch in FeedSpace angewendet.
+- **Moderation & Filter** je Konto: stummgeschaltete und blockierte Konten und Server, abonnierte Moderationslisten, **Mastodon-Filter** anlegen und bearbeiten, **stummgeschaltete Wörter** und **Labeler-Abos** bei Bluesky (inkl. Einstellung je Label) – sie werden auch in FeedSpace angewendet.
 - **Mitteilungen** aller Konten in einer Liste (gruppiert wie bei Bluesky), Filter „Erwähnungen“, Ungelesen-Zähler.
 - **Direktnachrichten**: Bluesky-Chats, Fediverse-Unterhaltungen, Misskey-Chats und private Nachrichten bei Lemmy/PieFed (PeerTube und Spark kennen keine Direktnachrichten).
 - **Suche über alle Konten gleichzeitig** oder ein einzelnes Konto (Beiträge, Personen, Hashtags, Bluesky-/Spark-Feeds, Lemmy-Communities, URLs auflösen), **Entdecken** (Trends, Vorschläge, beliebte Feeds), Hashtag-Seiten mit Folgen.

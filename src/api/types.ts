@@ -111,6 +111,8 @@ export interface UAuthor {
   bot?: boolean;
   /** Emojis für Mastodon-Anzeigenamen */
   emojis?: UEmoji[];
+  /** Bluesky: verifiziertes Konto bzw. vertrauenswürdige Prüfstelle (blaues Häkchen) */
+  verified?: 'verified' | 'verifier';
 }
 
 export interface UEmoji {
@@ -251,6 +253,8 @@ export interface UPost {
   reason?: string;
   /** Durch stummgeschaltetes Wort oder Label eines Labelers ausgeblendet (Grund) */
   hideReason?: string;
+  /** Bluesky: vom Verfasser des Threads ausgeblendete Antwort */
+  hiddenByAuthor?: boolean;
   /** Mastodon 4.6+: im Text verlinkte Collections */
   collections?: UCollection[];
   /** Lemmy/PieFed: Moderationszustand */
@@ -282,6 +286,8 @@ export interface UProfile {
   isSelf: boolean;
   relationship?: URelationship;
   pinnedPostId?: string;
+  /** Bluesky: verifiziertes Konto bzw. vertrauenswürdige Prüfstelle */
+  verified?: 'verified' | 'verifier';
   /** Mastodon 4.6+: Beschreibung (Alt-Text) von Profilbild und Banner */
   avatarAlt?: string;
   bannerAlt?: string;
@@ -373,6 +379,8 @@ export interface UNotification {
   /** Mastodon 4.6+: Collection, um die es geht (added_to_collection, collection_update) */
   collection?: UCollection;
   collectionEvent?: 'added' | 'updated';
+  /** Bluesky: Starterpack, über das jemand beigetreten ist */
+  starterPackUri?: string;
   /** Mastodon 4.6+: Ersatztext für Mitteilungsarten, die die App (noch) nicht kennt */
   fallback?: { title: string; summary?: string; details?: string };
 }
@@ -567,4 +575,61 @@ export interface ULabeler {
   likeCount?: number;
   subscribed: boolean;
   labels: { identifier: string; name: string; description?: string; setting: 'ignore' | 'warn' | 'hide'; adult?: boolean }[];
+}
+
+/** Bluesky: Starterpack – empfohlene Konten (und Feeds) zum gemeinsamen Folgen */
+export interface UStarterPack {
+  uri: string;
+  sourceId: string;
+  name: string;
+  description?: string;
+  creator: UAuthor;
+  listUri: string;
+  memberCount: number;
+  joinedAllTime?: number;
+  feeds: UFeedGenerator[];
+  /** Beispiel-Mitglieder (Übersicht) bzw. alle Mitglieder (Detailansicht) */
+  members: UProfile[];
+  createdAt?: string;
+  url?: string;
+}
+
+/** Bluesky: Wer darf antworten und zitieren – nachträglich änderbar */
+export interface UInteractionSettings {
+  /** null = alle; [] = niemand; sonst erlaubte Gruppen: mention, following, followers, list:<uri> */
+  replies: string[] | null;
+  quotesDisabled: boolean;
+}
+
+/** Mastodon: geplanter Beitrag */
+export interface UScheduledPost {
+  id: string;
+  sourceId: string;
+  scheduledAt: string;
+  text: string;
+  spoiler?: string;
+  visibility?: string;
+  mediaCount: number;
+  pollOptions?: string[];
+}
+
+/** Mastodon 4.3+: Mitteilungsanfrage (gefilterte Mitteilungen einer Person) */
+export interface UNotificationRequest {
+  id: string;
+  sourceId: string;
+  account: UProfile;
+  count: number;
+  lastPost?: UPost;
+  updatedAt: string;
+}
+
+/** Mastodon 4.3+: Umgang mit Mitteilungen bestimmter Personengruppen */
+export type NotificationPolicyValue = 'accept' | 'filter' | 'drop';
+export interface UNotificationPolicy {
+  notFollowing: NotificationPolicyValue;
+  notFollowers: NotificationPolicyValue;
+  newAccounts: NotificationPolicyValue;
+  privateMentions: NotificationPolicyValue;
+  limitedAccounts: NotificationPolicyValue;
+  pendingRequests?: number;
 }

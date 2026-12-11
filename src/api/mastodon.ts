@@ -14,6 +14,9 @@ import type {
   UEmoji,
   UFilter,
   UCollection,
+  UScheduledPost,
+  UNotificationRequest,
+  UNotificationPolicy,
   UProfileDetails,
   UList,
   UMedia,
@@ -895,6 +898,119 @@ export class MastodonClient implements NetworkClient {
       language: me.source?.language || undefined,
     }));
     return this.postingDefaults;
+  }
+
+  // ---------------- Geplante Beiträge ----------------
+
+  async getScheduledPosts(): Promise<UScheduledPost[]> {
+    const r = await this.get<any[]>('/api/v1/scheduled_statuses', { limit: 40 });
+    return (r ?? [])
+      .map((x) => ({
+        id: String(x.id),
+        sourceId: this.account.id,
+        scheduledAt: x.scheduled_at,
+        text: x.params?.text ?? '',
+        spoiler: x.params?.spoiler_text || undefined,
+        visibility: x.params?.visibility ?? undefined,
+        mediaCount: (x.media_attachments ?? x.params?.media_ids ?? []).length,
+        pollOptions: x.params?.poll?.options,
+      }))
+      .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
+  }
+
+  async reschedulePost(id: string, scheduledAt: string) {
+    await this.req('PUT', `/api/v1/scheduled_statuses/${id}`, { json: { scheduled_at: scheduledAt } });
+  }
+
+  async cancelScheduledPost(id: string) {
+    await this.req('DELETE', `/api/v1/scheduled_statuses/${id}`);
+  }
+
+  // ---------------- Mitteilungsanfragen (Mastodon 4.3+) ----------------
+
+  async getNotificationRequests(): Promise<UNotificationRequest[]> {
+    const r = await this.get<any[]>('/api/v1/notifications/requests', { limit: 40 });
+    return (r ?? []).map((x) => ({
+      id: String(x.id),
+      sourceId: this.account.id,
+      account: this.profile(x.account),
+      count: Number(x.notifications_count ?? 0),
+      lastPost: x.last_status ? (this.status(x.last_status) ?? undefined) : undefined,
+      updatedAt: x.updated_at ?? x.created_at,
+    }));
+  }
+
+  async answerNotificationRequest(id: string, accept: boolean) {
+    await this.post(`/api/v1/notifications/requests/${id}/${accept ? 'accept' : 'dismiss'}`);
+  }
+
+  /** Gefilterte Mitteilungen einer Person (zu einer Anfrage) */
+  async getNotificationRequestItems(accountId: string): Promise<UNotification[]> {
+    const r = await this.req<any[]>('GET', '/api/v1/notifications', { query: { account_id: accountId, include_filtered: true, limit: 40 } });
+    return (r.data ?? []).map((n: any) => ({
+      key: `${this.account.id}|${n.id}`,
+      sourceId: this.account.id,
+      id: String(n.id),
+      type: n.type === 'mention' ? 'mention' : n.type === 'favourite' ? 'like' : n.type === 'reblog' ? 'repost' : n.type === 'follow' ? 'follow' : 'other',
+      actors: n.account ? [this.author(n.account)] : [],
+      createdAt: n.created_at,
+      post: n.status && n.type === 'mention' ? (this.status(n.status) ?? undefined) : undefined,
+      subject: n.status && n.type !== 'mention' ? (this.status(n.status) ?? undefined) : undefined,
+    }));
+  }
+
+  async getNotificationPolicy(): Promise<UNotificationPolicy> {
+    const p = await this.get('/api/v2/notifications/policy').catch(async () => {
+      // Mastodon 4.3: v1 mit Ja/Nein-Werten
+      const v1 = await this.get('/api/v1/notifications/policy');
+      const f = (b: boolean) => (b ? 'filter' : 'accept');
+      return {
+        for_not_following: f(v1.filter_not_following),
+        for_not_followers: f(v1.filter_not_followers),
+        for_new_accounts: f(v1.filter_new_accounts),
+        for_private_mentions: f(v1.filter_private_mentions),
+        for_limited_accounts: 'filter',
+        summary: v1.summary,
+      };
+    });
+    return {
+      notFollowing: p.for_not_following ?? 'accept',
+      notFollowers: p.for_not_followers ?? 'accept',
+      newAccounts: p.for_new_accounts ?? 'accept',
+      privateMentions: p.for_private_mentions ?? 'filter',
+      limitedAccounts: p.for_limited_accounts ?? 'filter',
+      pendingRequests: p.summary?.pending_requests_count,
+    };
+  }
+
+  async setNotificationPolicy(policy: Partial<UNotificationPolicy>) {
+    const body: Record<string, string> = {};
+    if (policy.notFollowing) body.for_not_following = policy.notFollowing;
+    if (policy.notFollowers) body.for_not_followers = policy.notFollowers;
+    if (policy.newAccounts) body.for_new_accounts = policy.newAccounts;
+    if (policy.privateMentions) body.for_private_mentions = policy.privateMentions;
+    if (policy.limitedAccounts) body.for_limited_accounts = policy.limitedAccounts;
+    await this.req('PATCH', '/api/v2/notifications/policy', { json: body });
+  }
+
+  // ---------------- Ganze Server blockieren ----------------
+
+  async getBlockedDomains(): Promise<string[]> {
+    const out: string[] = [];
+    let url: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const r: { data: string[]; next?: string } = await this.req('GET', '/api/v1/domain_blocks', url ? { url } : { query: { limit: 200 } });
+      out.push(...(r.data ?? []));
+      url = r.next;
+      if (!url) break;
+    }
+    return out.sort();
+  }
+
+  async blockDomain(domain: string, block: boolean) {
+    const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^@/, '').split('/')[0];
+    if (block) await this.req('POST', '/api/v1/domain_blocks', { json: { domain: d } });
+    else await this.req('DELETE', '/api/v1/domain_blocks', { query: { domain: d } });
   }
 
   // ---------------- Collections (Mastodon 4.6+) ----------------

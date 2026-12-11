@@ -177,7 +177,7 @@ function ModerationLinks() {
   return (
     <>
       {accounts.map((a) => (
-        <SettingRow key={a.id} title={`@${a.handle}`} desc="Stummgeschaltete und blockierte Konten, Filter, stummgeschaltete Wörter und Labeler">
+        <SettingRow key={a.id} title={`@${a.handle}`} desc="Stummgeschaltete und blockierte Konten und Server, Filter, Wörter, Moderationslisten und Labeler">
           <Link to={`/moderation/${a.id}`} className="btn sm outline">
             Verwalten
           </Link>

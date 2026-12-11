@@ -1,3 +1,6 @@
+import { NotificationRequestsBanner } from './MastodonTools';
+import { useSettings } from '../state/settings';
+import { isNotificationFromMutedDomain } from '../lib/domains';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
@@ -111,10 +114,14 @@ export function NotificationsPage({ embedded }: { embedded?: boolean } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data?.pages.length, only]);
 
+  const mutedDomains = useSettings((s) => s.mutedDomains);
   const items = useMemo(() => {
     const seen = new Set<string>();
-    return (q.data?.pages.flatMap((p) => p.items) ?? []).filter((n) => !seen.has(n.key) && !!seen.add(n.key));
-  }, [q.data]);
+    const proto = (id: string) => accounts.find((a) => a.id === id)?.protocol;
+    return (q.data?.pages.flatMap((p) => p.items) ?? []).filter(
+      (n) => !seen.has(n.key) && !!seen.add(n.key) && !isNotificationFromMutedDomain(n, proto(n.sourceId), mutedDomains),
+    );
+  }, [q.data, mutedDomains]); // eslint-disable-line react-hooks/exhaustive-deps
   const errors = q.data?.pages[0]?.errors ?? [];
 
   return (
@@ -149,6 +156,7 @@ export function NotificationsPage({ embedded }: { embedded?: boolean } = {}) {
           <Icon name="warning" size={20} /> {e}
         </div>
       ))}
+      <NotificationRequestsBanner accounts={active} />
       {items.map((n) => (
         <NotificationItem key={n.key} n={n} showAccount={accounts.length > 1 && !only} />
       ))}
@@ -158,7 +166,7 @@ export function NotificationsPage({ embedded }: { embedded?: boolean } = {}) {
   );
 }
 
-function NotificationItem({ n, showAccount }: { n: UNotification; showAccount: boolean }) {
+export function NotificationItem({ n, showAccount }: { n: UNotification; showAccount: boolean }) {
   const navigate = useNavigate();
   const src = useSourceInfo(n.sourceId);
   const protocol = n.post?.protocol ?? n.subject?.protocol ?? (src?.network === 'bluesky' ? 'atproto' : 'activitypub');
@@ -181,6 +189,7 @@ function NotificationItem({ n, showAccount }: { n: UNotification; showAccount: b
       className={`notif${n.isRead === false ? ' unread' : ''}`}
       onClick={() => {
         if (n.collection) navigate(`/collection/${n.sourceId}/${encodeURIComponent(n.collection.id)}`);
+        else if (n.starterPackUri) navigate(`/starterpack/${n.sourceId}/${encodeURIComponent(n.starterPackUri)}`);
         else if (n.subject) navigate(postPath(n.subject));
         else if (n.post) navigate(postPath(n.post));
         else if (first) navigate(profilePath(n.sourceId, first.handle));
@@ -200,7 +209,7 @@ function NotificationItem({ n, showAccount }: { n: UNotification; showAccount: b
         <div className="notif-text">
           {first && (
             <strong>
-              <DisplayName name={first.displayName} emojis={first.emojis} />
+              <DisplayName name={first.displayName} emojis={first.emojis} verified={first.verified} />
             </strong>
           )}
           {n.type === 'other' && n.fallback ? (

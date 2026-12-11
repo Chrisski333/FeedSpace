@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getClient } from '../api/registry';
@@ -83,11 +83,26 @@ export function threadNumbering(t: UThread): Map<string, { index: number; total:
 
 /** Antworten mit Verbindungslinien, wie bei Bluesky: direkte Unterhaltungsketten bleiben verbunden */
 function ThreadReplies({ nodes, depth }: { nodes: UThreadNode[]; depth: number }) {
+  const [showHidden, setShowHidden] = useState(false);
+  const visible = nodes.filter((n) => !n.post.hiddenByAuthor);
+  const hidden = nodes.filter((n) => n.post.hiddenByAuthor);
   return (
     <>
-      {nodes.map((n) => (
+      {visible.map((n) => (
         <ReplyChain key={n.post.key} node={n} depth={depth} />
       ))}
+      {hidden.length > 0 && (
+        <button className="hidden-replies-toggle small" onClick={() => setShowHidden(!showHidden)}>
+          <Icon name={showHidden ? 'eye-off' : 'eye'} size={16} />{' '}
+          {showHidden ? 'Ausgeblendete Antworten verbergen' : `${hidden.length} vom Autor ausgeblendete ${hidden.length === 1 ? 'Antwort' : 'Antworten'} anzeigen`}
+        </button>
+      )}
+      {showHidden &&
+        hidden.map((n) => (
+          <div key={n.post.key} className="reply-hidden-by-author">
+            <ReplyChain node={n} depth={depth} />
+          </div>
+        ))}
     </>
   );
 }

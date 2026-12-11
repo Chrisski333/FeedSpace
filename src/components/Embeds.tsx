@@ -95,7 +95,7 @@ export function QuoteCard({ quote }: { quote: NonNullable<UPost['quote']> }) {
     >
       <div className="post-head">
         <Avatar src={quote.author.avatar} name={quote.author.displayName} size={20} />
-        <DisplayName className="name" name={quote.author.displayName} emojis={quote.author.emojis} />
+        <DisplayName className="name" name={quote.author.displayName} emojis={quote.author.emojis} verified={quote.author.verified} />
         <span className="handle">@{quote.author.handle}</span>
         <span className="sep">·</span>
         <span className="time">{shortTime(quote.createdAt)}</span>
