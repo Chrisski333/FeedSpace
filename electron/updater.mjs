@@ -1,7 +1,7 @@
 /**
  * Automatische Updates der Desktop-App.
  *
- * Neue Versionen erscheinen als GitHub-Release (Tag v0.1.<Build>).
+ * Neue Versionen erscheinen als GitHub-Release (Tag v<Version>, z. B. v1.0.0).
  * - Windows (Installer) und Linux (AppImage): electron-updater lädt das Update,
  *   prüft die Prüfsumme und installiert es beim Neustart.
  * - macOS: Ohne kostenpflichtige Apple-Signatur kann sich die App nicht selbst

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { Icon } from '../icons/Icon';
 import { useAccounts } from '../state/accounts';
-import { useRss } from '../state/rss';
+import { feedsOf, useRss } from '../state/rss';
 import { ALL_MIX_ID, useMixes } from '../state/mixes';
 import { useColumns, type ColumnDef, type ColumnWidth, type NewColumn } from '../state/columns';
 import { useSettings } from '../state/settings';
 import { FeedView, resolveMixSources, toMergeSource } from '../components/Feed';
-import { Avatar, Modal, useMenu } from '../components/ui';
+import { Avatar, Modal, RssAvatar, useMenu } from '../components/ui';
 import { getClient } from '../api/registry';
 import { NETWORK_ICON, networkOf } from '../lib/sources';
 import { useTitle } from '../lib/hooks';
@@ -29,9 +29,21 @@ export function ColumnsPage() {
     if (accounts.length) ensureDefaults(accounts.map((a) => a.id));
   }, [accounts, ensureDefaults]);
 
+  const scroller = useHorizontalScroll(columns.length + width);
+
   return (
     <div className="columns-page" style={{ ['--col-w' as string]: `${WIDTHS[width]}px` }}>
-      <div className="columns-scroller">
+      {scroller.canLeft && (
+        <button className="columns-nav left" onClick={() => scroller.by(-1)} aria-label="Zu den Spalten links blättern" title="Nach links blättern">
+          <Icon name="chevron-left" />
+        </button>
+      )}
+      {scroller.canRight && (
+        <button className="columns-nav right" onClick={() => scroller.by(1)} aria-label="Zu den Spalten rechts blättern" title="Nach rechts blättern">
+          <Icon name="chevron-right" />
+        </button>
+      )}
+      <div className="columns-scroller" ref={scroller.ref} tabIndex={-1}>
         {columns.map((c, i) => (
           <Column key={c.id} col={c} first={i === 0} last={i === columns.length - 1} />
         ))}
@@ -62,10 +74,64 @@ export function ColumnsPage() {
   );
 }
 
+/**
+ * Seitliches Blättern in der Spaltenansicht: Pfeil-Schaltflächen an den Rändern,
+ * Mausrad über Spaltenköpfen (und überall mit gedrückter Umschalttaste) sowie
+ * Alt+Pfeiltasten. Die horizontale Bildlaufleiste bleibt sichtbar.
+ */
+function useHorizontalScroll(dep: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ canLeft: false, canRight: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setEdges({ canLeft: el.scrollLeft > 4, canRight: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault();
+      by(e.key === 'ArrowLeft' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey);
+    // Über Spaltenköpfen und freier Fläche blättert das senkrechte Mausrad seitlich
+    // (nativ und nicht passiv, damit preventDefault wirkt)
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const target = e.target as HTMLElement;
+      if (e.shiftKey || target.closest('.column-head, .column-add') || target === el) {
+        el.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [dep]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const step = () => {
+    const col = ref.current?.querySelector<HTMLElement>('.column');
+    return col ? col.offsetWidth : 400;
+  };
+  const by = (dir: -1 | 1) => ref.current?.scrollBy({ left: dir * step(), behavior: 'smooth' });
+  return { ref, ...edges, by };
+}
+
 function useColumnTitle(col: ColumnDef): { title: string; sub?: string; icon?: string; avatar?: string; network?: ReturnType<typeof networkOf> } {
   const accounts = useAccounts((s) => s.accounts);
   const mixes = useMixes((s) => s.mixes);
+  const rssAccounts = useRss((s) => s.accounts);
   if (col.kind === 'notifications') return { title: 'Mitteilungen', icon: 'bell' };
+  if (col.kind === 'rss') {
+    const r = rssAccounts.find((x) => x.id === col.rssAccountId);
+    return { title: r?.name ?? 'RSS-Konto (entfernt)', sub: 'RSS-Konto', icon: 'rss' };
+  }
   if (col.kind === 'mix') {
     if (col.mixId === ALL_MIX_ID) return { title: 'Alles', icon: 'all-feeds' };
     const m = mixes.find((x) => x.id === col.mixId);
@@ -132,6 +198,10 @@ function ColumnContent({ col }: { col: ColumnDef }) {
   const rssIds = rssFeeds.map((f) => f.id).join();
   const sources = useMemo(() => {
     if (col.kind === 'feed') return accounts.some((a) => a.id === col.accountId) ? [toMergeSource({ type: 'account', accountId: col.accountId, feedId: col.feedId })] : [];
+    if (col.kind === 'rss') {
+      const { feeds, accounts: ra } = useRss.getState();
+      return feedsOf(feeds, ra, col.rssAccountId).map((f) => toMergeSource({ type: 'rss', feedId: f.id }));
+    }
     if (col.kind === 'mix' && mix) return resolveMixSources(mix, accountIds.split(',').filter(Boolean), rssIds.split(',').filter(Boolean)).map((r) => toMergeSource(r));
     return [];
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,8 +213,8 @@ function ColumnContent({ col }: { col: ColumnDef }) {
       rememberPosition
       sources={sources}
       signature={`col|${col.id}|${sources.map((s) => s.key).join(',')}`}
-      showSource={col.kind === 'mix' && sources.length > 1}
-      filter={mix ? { showReposts: mix.showReposts !== false, showReplies: mix.showReplies !== false, mediaOnly: mix.mediaOnly, hideReadRss: hideRead } : undefined}
+      showSource={(col.kind === 'mix' || col.kind === 'rss') && sources.length > 1}
+      filter={col.kind === 'rss' ? { hideReadRss: hideRead } : mix ? { showReposts: mix.showReposts !== false, showReplies: mix.showReplies !== false, mediaOnly: mix.mediaOnly, hideReadRss: hideRead } : undefined}
       emptyTitle="Hier ist noch nichts"
     />
   );
@@ -153,6 +223,7 @@ function ColumnContent({ col }: { col: ColumnDef }) {
 function AddColumnDialog({ onClose }: { onClose: () => void }) {
   const accounts = useAccounts((s) => s.accounts);
   const mixes = useMixes((s) => s.mixes);
+  const rssAccounts = useRss((s) => s.accounts);
   const add = useColumns((s) => s.add);
   const feeds = useQueries({
     queries: accounts.map((a) => ({ queryKey: ['feeds', a.id], queryFn: () => getClient(a.id).listFeeds(), staleTime: 5 * 60_000 })),
@@ -183,6 +254,13 @@ function AddColumnDialog({ onClose }: { onClose: () => void }) {
             <Icon name={m.icon} />
           </span>
           <span className="t">{m.name}</span>
+        </button>
+      ))}
+      {rssAccounts.length > 0 && <div className="field-label mt">RSS-Konten</div>}
+      {rssAccounts.map((r) => (
+        <button key={r.id} className="feed-row" onClick={() => pick({ kind: 'rss', rssAccountId: r.id })}>
+          <RssAvatar size={40} color={r.color} />
+          <span className="t">{r.name}</span>
         </button>
       ))}
       {accounts.map((a, i) => (

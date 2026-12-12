@@ -1,9 +1,10 @@
+import { isPixelfed, StoriesBar } from './Pixelfed';
 import { useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '../icons/Icon';
 import { useAccounts } from '../state/accounts';
-import { useRss } from '../state/rss';
+import { feedsOf, useRss } from '../state/rss';
 import { ALL_MIX_ID, sortByOrder, useMixes, type Mix } from '../state/mixes';
 import { useSettings } from '../state/settings';
 import { FeedView, resolveMixSources, toMergeSource } from '../components/Feed';
@@ -36,7 +37,7 @@ export function Welcome() {
       <h2>Willkommen bei FeedSpace</h2>
       <p>Bluesky, Spark, Skylight, Mastodon, Pixelfed, Misskey, Lemmy, PeerTube, das ganze Fediverse und deine RSS-Feeds – in einer App und auf Wunsch in einem gemeinsamen Feed.</p>
       <div className="network-grid">
-        {NETWORKS.map((n) => (
+        {NETWORKS.filter((n) => n.id !== 'rss').map((n) => (
           <Link key={n.id} to={`/accounts/add?network=${n.id}`} className="network-card">
             <span className={`logo ${n.cls}`}>
               <Icon name={n.icon} />
@@ -45,11 +46,11 @@ export function Welcome() {
             <span className="s">{n.sub}</span>
           </Link>
         ))}
-        <Link to="/rss?add=1" className="network-card">
+        <Link to="/accounts/add?network=rss" className="network-card">
           <span className="logo net-rss">
             <Icon name="rss" />
           </span>
-          <span className="t">RSS & Atom</span>
+          <span className="t">RSS-Konto</span>
           <span className="s">Blogs, News, Podcasts, YouTube</span>
         </Link>
       </div>
@@ -59,17 +60,19 @@ export function Welcome() {
 
 /** Startseite: gemeinsamer Feed + Tabs für eigene Mixe und einzelne Konten (wie die Feed-Tabs bei Bluesky) */
 export function HomePage() {
-  const { mixId, accountId } = useParams();
+  const { mixId, accountId, rssAccountId } = useParams();
   const navigate = useNavigate();
   const accounts = useAccounts((s) => s.accounts);
   const rssFeeds = useRss((s) => s.feeds);
+  const rssAccounts = useRss((s) => s.accounts);
+  const rssAccount = rssAccountId ? rssAccounts.find((r) => r.id === rssAccountId) : undefined;
   const hideRead = useSettings((s) => s.rssHideRead);
   const { mixes, hiddenTabs } = useMixes();
   const allMix = useAllMix();
   const menu = useMenu();
 
-  const active = accountId ? `acc:${accountId}` : (mixId ?? ALL_MIX_ID);
-  const mix = accountId ? undefined : mixId ? mixes.find((m) => m.id === mixId) : allMix;
+  const active = accountId ? `acc:${accountId}` : rssAccountId ? `rss:${rssAccountId}` : (mixId ?? ALL_MIX_ID);
+  const mix = accountId || rssAccountId ? undefined : mixId ? mixes.find((m) => m.id === mixId) : allMix;
   const accountIds = accounts.map((a) => a.id);
   const rssIds = rssFeeds.map((f) => f.id);
 
@@ -85,20 +88,30 @@ export function HomePage() {
         const clash = accounts.filter((x) => x.handle.split(/[@.]/)[0] === short && networkOf(x) === networkOf(a)).length > 1;
         return { id: `acc:${a.id}`, label: clash ? a.handle : short, to: `/home/${a.id}`, color: a.color, icon: NETWORK_ICON[networkOf(a)], title: `@${a.handle}` };
       }),
+    ...rssAccounts
+      .filter((r) => !hiddenTabs.includes(`rss:${r.id}`))
+      .map((r) => ({ id: `rss:${r.id}`, label: r.name, to: `/home-rss/${r.id}`, color: r.color, icon: 'rss', title: `RSS-Konto „${r.name}“` })),
   ];  const tabs = sortByOrder(unsortedTabs, tabOrder);
 
 
   const sources = useMemo(() => {
     if (accountId) return [toMergeSource({ type: 'account', accountId, feedId: 'home' })];
+    if (rssAccountId) return feedsOf(rssFeeds, rssAccounts, rssAccountId).map((f) => toMergeSource({ type: 'rss', feedId: f.id }));
     if (!mix) return [];
     const server = { excludeReplies: mix.showReplies === false, excludeReposts: mix.showReposts === false };
     return resolveMixSources(mix, accountIds, rssIds).map((r) => toMergeSource(r, server));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, mix?.id, JSON.stringify(mix?.sources), mix?.includeAllAccounts, mix?.includeAllRss, accountIds.join(), rssIds.join()]);
+  }, [accountId, rssAccountId, mix?.id, JSON.stringify(mix?.sources), mix?.includeAllAccounts, mix?.includeAllRss, accountIds.join(), rssIds.join()]);
+  // Pixelfed-Stories über dem Feed: im gemeinsamen Feed und auf der Seite eines Pixelfed-Kontos
+  const storyAccounts = accountId
+    ? accounts.filter((a) => a.id === accountId && isPixelfed(a)).map((a) => a.id)
+    : rssAccountId
+      ? []
+      : sources.flatMap((s) => (s.account && isPixelfed(accounts.find((a) => a.id === s.account!.accountId)) ? [s.account.accountId] : []));
   const signature = `${active}|${sources.map((s) => s.key).join(',')}`;
 
-  const title = accountId ? (accounts.find((a) => a.id === accountId)?.displayName ?? 'Konto') : (mix?.name ?? 'Feed');
-  useTitle(accountId || mixId ? title : 'Startseite');
+  const title = accountId ? (accounts.find((a) => a.id === accountId)?.displayName ?? 'Konto') : rssAccountId ? (rssAccount?.name ?? 'RSS-Konto') : (mix?.name ?? 'Feed');
+  useTitle(accountId || mixId || rssAccountId ? title : 'Startseite');
 
   const settingsMenu = (e: React.MouseEvent<HTMLElement>) =>
     menu.open(e, [
@@ -135,7 +148,7 @@ export function HomePage() {
       </PageHeader>
       {noContent ? (
         <Welcome />
-      ) : mix || accountId ? (
+      ) : mix || accountId || rssAccount ? (
         <FeedView
           rememberPosition
           sources={sources}
@@ -144,8 +157,11 @@ export function HomePage() {
           filter={
             accountId
               ? undefined
+              : rssAccountId
+              ? { hideReadRss: hideRead }
               : { showReposts: mix?.showReposts !== false, showReplies: mix?.showReplies !== false, mediaOnly: mix?.mediaOnly, hideReadRss: hideRead }
           }
+          header={storyAccounts.length ? <StoriesBar accountIds={storyAccounts} /> : undefined}
           emptyTitle="Hier ist noch nichts"
           emptyText={mix && !sources.length ? 'Diesem Feed sind keine Quellen zugeordnet.' : 'Folge mehr Leuten oder füge weitere Quellen hinzu.'}
         />

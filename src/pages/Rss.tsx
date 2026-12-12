@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { RssFeed, UPost } from '../api/types';
 import { findFeeds, getRssPage, parseOpml, toOpml, invalidateRss, type FeedCandidate } from '../api/rss';
 import { Icon } from '../icons/Icon';
-import { useRss } from '../state/rss';
+import { feedsOf, useRss } from '../state/rss';
 import { useSettings } from '../state/settings';
 import { errorMessage, toast, useUi } from '../state/ui';
 import { uid, nextColor } from '../lib/id';
@@ -26,8 +26,9 @@ function faviconFor(url: string): string | undefined {
   }
 }
 
-export function addRssFeed(c: FeedCandidate, folder?: string): RssFeed {
+export function addRssFeed(c: FeedCandidate, accountId?: string): RssFeed {
   const store = useRss.getState();
+  const target = accountId ?? store.accounts[0]?.id ?? store.addAccount('RSS-Feeds').id;
   const feed: RssFeed = {
     id: uid('rss_'),
     url: c.url,
@@ -37,23 +38,80 @@ export function addRssFeed(c: FeedCandidate, folder?: string): RssFeed {
     icon: c.feed?.icon ?? faviconFor(c.feed?.siteUrl ?? c.url),
     color: nextColor(store.feeds.map((f) => f.color)),
     addedAt: new Date().toISOString(),
-    folder,
+    accountId: target,
   };
   store.add(feed);
   return feed;
 }
 
-function AddFeedDialog({ onClose }: { onClose: () => void }) {
+export const rssAccountPath = (id: string) => `/rss-account/${id}`;
+
+/** Vorschläge für Namen neuer RSS-Konten */
+const NAME_IDEAS = ['Nachrichten', 'Sport', 'Technik', 'Wissenschaft', 'Podcasts', 'Blogs', 'Videos'];
+
+/** Neues RSS-Konto anlegen (aus „Konto hinzufügen“) */
+export function CreateRssAccount() {
+  const [name, setName] = useState('');
+  const navigate = useNavigate();
+  const accounts = useRss((s) => s.accounts);
+  const create = () => {
+    const acc = useRss.getState().addAccount(name);
+    toast(`RSS-Konto „${acc.name}“ angelegt`, 'success');
+    navigate(`${rssAccountPath(acc.id)}?add=1`, { replace: true });
+  };
+  return (
+    <form
+      className="pad"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) create();
+      }}
+    >
+      <div className="row" style={{ marginBottom: 16 }}>
+        <span className="feed-tile net-rss">
+          <Icon name="rss" />
+        </span>
+        <div>
+          <div className="bold">RSS-Konto anlegen</div>
+          <div className="small muted">
+            In einem RSS-Konto sammelst du Feeds von Blogs, Nachrichtenseiten, Podcasts oder YouTube-Kanälen. Mit mehreren Konten hältst du Ordnung – zum Beispiel eines für
+            Nachrichten und eines für Sport. Eine Anmeldung ist nicht nötig.
+          </div>
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="rss-acc-name">Name des Kontos</label>
+        <input id="rss-acc-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Nachrichten" maxLength={60} autoFocus />
+      </div>
+      <div className="chips">
+        {NAME_IDEAS.filter((n) => !accounts.some((a) => a.name === n)).map((n) => (
+          <button type="button" key={n} className={`chip${name === n ? ' active' : ''}`} onClick={() => setName(n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <button className="btn primary block mt" disabled={!name.trim()}>
+        <Icon name="plus" size={18} /> Konto anlegen
+      </button>
+    </form>
+  );
+}
+
+function AddFeedDialog({ accountId, onClose }: { accountId?: string; onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [candidates, setCandidates] = useState<FeedCandidate[] | null>(null);
-  const [folder, setFolder] = useState('');
+  const accounts = useRss((s) => s.accounts);
+  const [target, setTarget] = useState(accountId ?? accounts[0]?.id ?? '');
   const navigate = useNavigate();
-  // Nur die stabile Feed-Liste aus dem Store lesen und daraus ableiten –
-  // ein Selektor, der jedes Mal ein neues Array liefert, erzeugt mit zustand 5 eine Endlosschleife.
-  const feeds = useRss((s) => s.feeds);
-  const folders = useMemo(() => [...new Set(feeds.map((f) => f.folder).filter(Boolean) as string[])], [feeds]);
+
+  const subscribe = (c: FeedCandidate) => {
+    const f = addRssFeed(c, target || undefined);
+    toast(`„${f.title}“ abonniert`, 'success');
+    onClose();
+    navigate(`/rss/${f.id}`);
+  };
 
   const search = async () => {
     setBusy(true);
@@ -63,13 +121,7 @@ function AddFeedDialog({ onClose }: { onClose: () => void }) {
       let found = await findFeeds(url);
       // Nur ein Feed auf der Webseite gefunden → direkt laden und abonnieren
       if (found.length === 1 && !found[0].feed) found = await findFeeds(found[0].url);
-      if (found.length === 1 && found[0].feed) {
-        const f = addRssFeed(found[0], folder || undefined);
-        toast(`„${f.title}“ abonniert`, 'success');
-        onClose();
-        navigate(`/rss/${f.id}`);
-        return;
-      }
+      if (found.length === 1 && found[0].feed) return subscribe(found[0]);
       setCandidates(found);
     } catch (e) {
       setError(e);
@@ -92,15 +144,18 @@ function AddFeedDialog({ onClose }: { onClose: () => void }) {
           <input id="rss-url" className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com oder …/feed.xml" autoFocus inputMode="url" />
           <span className="hint">Feeds werden automatisch erkannt – auch für YouTube-Kanäle, Podcasts, Reddit, GitHub-Releases, Bluesky- und Mastodon-Profile.</span>
         </div>
-        <div className="field">
-          <label htmlFor="rss-folder">Ordner (optional)</label>
-          <input id="rss-folder" className="input" list="rss-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="z. B. Nachrichten, Tech, Podcasts" />
-          <datalist id="rss-folders">
-            {folders.map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
-        </div>
+        {accounts.length > 1 && (
+          <div className="field">
+            <label htmlFor="rss-target">RSS-Konto</label>
+            <select id="rss-target" className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {error ? <ErrorBox error={error} /> : null}
         {candidates && (
           <div className="stack">
@@ -115,10 +170,7 @@ function AddFeedDialog({ onClose }: { onClose: () => void }) {
                   setBusy(true);
                   try {
                     const all = await findFeeds(c.url);
-                    const f = addRssFeed(all[0], folder || undefined);
-                    toast(`„${f.title}“ abonniert`, 'success');
-                    onClose();
-                    navigate(`/rss/${f.id}`);
+                    subscribe(all[0]);
                   } catch (e) {
                     setError(e);
                   } finally {
@@ -147,11 +199,22 @@ function AddFeedDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Übersicht: alle RSS-Artikel, Ordner, Verwaltung, OPML */
-export function RssPage() {
-  useTitle('RSS-Feeds');
+/** Seite eines RSS-Kontos */
+export function RssAccountPage() {
+  const { rssAccountId = '' } = useParams();
+  return <RssPage key={rssAccountId} accountId={rssAccountId} />;
+}
+
+/**
+ * Artikel und Abos – entweder eines RSS-Kontos oder (ohne accountId) aller
+ * RSS-Konten zusammen, dann mit einem Reiter je Konto.
+ */
+export function RssPage({ accountId }: { accountId?: string } = {}) {
   const [params, setParams] = useSearchParams();
-  const { feeds, remove, markAllRead, update } = useRss();
+  const navigate = useNavigate();
+  const { feeds: allFeeds, accounts, remove, markAllRead, update, updateAccount, removeAccount } = useRss();
+  const account = accountId ? accounts.find((a) => a.id === accountId) : undefined;
+  useTitle(account?.name ?? 'RSS-Feeds');
   const hideRead = useSettings((s) => s.rssHideRead);
   const setSettings = useSettings((s) => s.set);
   const [tab, setTab] = useState<string>('all');
@@ -160,22 +223,28 @@ export function RssPage() {
   const menu = useMenu();
   const { confirm, node } = useConfirm();
   const prompt = usePrompt();
-  const folders = [...new Set(feeds.map((f) => f.folder).filter(Boolean) as string[])];
+  const feeds = accountId ? feedsOf(allFeeds, accounts, accountId) : allFeeds;
 
   useEffect(() => {
     if (params.get('add') === '1') setAdding(true);
   }, [params]);
 
-  const visibleFeeds = tab === 'all' || tab === 'manage' ? feeds : feeds.filter((f) => f.folder === tab);
+  const visibleFeeds = tab === 'all' || tab === 'manage' ? feeds : feedsOf(allFeeds, accounts, tab);
   const sources = useMemo(() => visibleFeeds.map((f) => toMergeSource({ type: 'rss', feedId: f.id })), [visibleFeeds.map((f) => f.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (accountId && !account) return <PageHeader back title="RSS-Konto nicht gefunden" />;
 
   const importOpml = async (file: File) => {
     try {
       const entries = parseOpml(await file.text());
+      const store = useRss.getState();
       let n = 0;
       for (const e of entries) {
-        if (useRss.getState().feeds.some((f) => f.url === e.url)) continue;
-        addRssFeed({ url: e.url, title: e.title, feed: { title: e.title, siteUrl: e.siteUrl, items: [] } }, e.folder);
+        // Ohne festes Ziel: Ordner der OPML-Datei werden zu RSS-Konten
+        const target = accountId ?? (e.folder ? (store.accounts.find((a) => a.name === e.folder) ?? store.addAccount(e.folder)).id : undefined);
+        const resolved = target ?? useRss.getState().accounts[0]?.id;
+        if (useRss.getState().feeds.some((f) => f.url === e.url && f.accountId === resolved)) continue;
+        addRssFeed({ url: e.url, title: e.title, feed: { title: e.title, siteUrl: e.siteUrl, items: [] } }, target);
         n++;
       }
       toast(`${n} Feeds importiert`, 'success');
@@ -185,12 +254,28 @@ export function RssPage() {
   };
 
   const exportOpml = () => {
-    const blob = new Blob([toOpml(feeds)], { type: 'text/x-opml' });
+    const named = feeds.map((f) => ({ ...f, folder: accountId ? undefined : accounts.find((a) => a.id === (f.accountId ?? accounts[0]?.id))?.name }));
+    const blob = new Blob([toOpml(named)], { type: 'text/x-opml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'feedspace-feeds.opml';
+    a.download = `feedspace-${(account?.name ?? 'feeds').toLowerCase().replace(/[^a-z0-9äöüß]+/g, '-')}.opml`;
     a.click();
     URL.revokeObjectURL(a.href);
+  };
+
+  const rename = async () => {
+    if (!account) return;
+    const v = await prompt.ask('RSS-Konto umbenennen', 'Name des Kontos', account.name);
+    if (v?.trim()) updateAccount(account.id, { name: v.trim() });
+  };
+
+  const removeThis = async () => {
+    if (!account) return;
+    const n = feeds.length;
+    if (!(await confirm(`RSS-Konto „${account.name}“ entfernen?${n ? ` Seine ${n} ${n === 1 ? 'Abo wird' : 'Abos werden'} ebenfalls entfernt.` : ''}`, 'Entfernen', true))) return;
+    removeAccount(account.id);
+    toast('RSS-Konto entfernt', 'success');
+    navigate('/accounts');
   };
 
   const options = (e: React.MouseEvent<HTMLElement>) =>
@@ -201,15 +286,49 @@ export function RssPage() {
       { separator: true, label: '' },
       { icon: 'upload', label: 'OPML importieren', onClick: () => document.getElementById('opml-input')?.click() },
       { icon: 'download', label: 'OPML exportieren', onClick: exportOpml, hidden: !feeds.length },
+      ...(account
+        ? [
+            { separator: true, label: '' },
+            { icon: 'edit', label: 'Konto umbenennen …', onClick: rename },
+            { icon: 'trash', label: 'RSS-Konto entfernen …', danger: true, onClick: removeThis },
+          ]
+        : []),
+    ]);
+
+  const moveMenu = (e: React.MouseEvent<HTMLElement>, f: RssFeed) =>
+    menu.open(e, [
+      { header: true, label: 'In RSS-Konto verschieben' },
+      ...accounts.map((a) => ({
+        icon: (f.accountId ?? accounts[0]?.id) === a.id ? 'check' : 'rss',
+        label: a.name,
+        onClick: () => {
+          update(f.id, { accountId: a.id });
+          toast(`„${f.title}“ ist jetzt in „${a.name}“`, 'success');
+        },
+      })),
+      { icon: 'plus', label: 'Neues RSS-Konto …', onClick: async () => {
+        const v = await prompt.ask('Neues RSS-Konto', 'Name des Kontos', '');
+        if (v?.trim()) update(f.id, { accountId: useRss.getState().addAccount(v).id });
+      } },
     ]);
 
   return (
     <>
       <PageHeader
-        title="RSS-Feeds"
+        back={!!accountId}
+        title={
+          account ? (
+            <span className="row">
+              <span className="rss-account-dot" style={{ background: account.color }} /> <span className="ellipsis">{account.name}</span>
+            </span>
+          ) : (
+            'RSS-Feeds'
+          )
+        }
+        subtitle={account ? `RSS-Konto · ${feeds.length} ${feeds.length === 1 ? 'Abo' : 'Abos'}` : undefined}
         right={
           <>
-            <button className="icon-btn" onClick={() => setAdding(true)} aria-label="Feed hinzufügen">
+            <button className="icon-btn" onClick={() => setAdding(true)} aria-label="Feed hinzufügen" title="Feed abonnieren">
               <Icon name="plus" />
             </button>
             <button className="icon-btn" onClick={options} aria-label="Optionen">
@@ -222,7 +341,11 @@ export function RssPage() {
           <Tabs
             active={tab}
             onChange={setTab}
-            tabs={[{ id: 'all', label: 'Alle Artikel' }, ...folders.map((f) => ({ id: f, label: f })), { id: 'manage', label: `Abos (${feeds.length})` }]}
+            tabs={[
+              { id: 'all', label: 'Alle Artikel' },
+              ...(accountId ? [] : accounts.map((a) => ({ id: a.id, label: a.name, color: a.color }))),
+              { id: 'manage', label: `Abos (${feeds.length})` },
+            ]}
           />
         )}
       </PageHeader>
@@ -237,10 +360,18 @@ export function RssPage() {
           e.target.value = '';
         }}
       />
-      {!feeds.length && (
-        <Empty title="Noch keine RSS-Feeds" icon="rss">
+      {!accountId && !accounts.length && (
+        <Empty title="Noch keine RSS-Konten" icon="rss">
+          <p>Lege ein RSS-Konto an, um Blogs, Nachrichtenseiten, Podcasts oder YouTube-Kanäle zu abonnieren – gern mehrere, etwa für Nachrichten und Sport.</p>
+          <Link className="btn primary" to="/accounts/add?network=rss">
+            <Icon name="plus" size={18} /> RSS-Konto anlegen
+          </Link>
+        </Empty>
+      )}
+      {(accountId || accounts.length > 0) && !feeds.length && (
+        <Empty title="Noch keine Feeds" icon="rss">
           <p>Abonniere Blogs, Nachrichtenseiten, Podcasts oder YouTube-Kanäle. Artikel erscheinen auf Wunsch auch im gemeinsamen Feed.</p>
-          <div className="row" style={{ justifyContent: 'center' }}>
+          <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={() => setAdding(true)}>
               <Icon name="plus" size={18} /> Feed abonnieren
             </button>
@@ -251,50 +382,49 @@ export function RssPage() {
         </Empty>
       )}
       {tab === 'manage' ? (
-        feeds.map((f) => (
-          <div key={f.id} className="feed-row">
-            <Link to={`/rss/${f.id}`} className="row grow" style={{ color: 'inherit', gap: 12 }}>
-              <Avatar src={f.icon} name={f.title} size={40} square />
-              <div className="who">
-                <div className="t row" style={{ gap: 6 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: f.color }} />
-                  {f.title}
+        feeds.map((f) => {
+          const acc = accounts.find((a) => a.id === (f.accountId ?? accounts[0]?.id));
+          return (
+            <div key={f.id} className="feed-row">
+              <Link to={`/rss/${f.id}`} className="row grow" style={{ color: 'inherit', gap: 12, minWidth: 0 }}>
+                <Avatar src={f.icon} name={f.title} size={40} square />
+                <div className="who">
+                  <div className="t row" style={{ gap: 6 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: f.color, flex: 'none' }} />
+                    <span className="ellipsis">{f.title}</span>
+                  </div>
+                  <div className="s ellipsis">
+                    {!accountId && acc ? `${acc.name} · ` : ''}
+                    {f.url}
+                  </div>
                 </div>
-                <div className="s ellipsis">
-                  {f.folder ? `${f.folder} · ` : ''}
-                  {f.url}
-                </div>
-              </div>
-            </Link>
-            <button
-              className="icon-btn sm"
-              aria-label="Ordner ändern"
-              onClick={async () => {
-                const v = await prompt.ask('Ordner', 'Ordner für diesen Feed (leer = keiner)', f.folder ?? '');
-                if (v !== null) update(f.id, { folder: v.trim() || undefined });
-              }}
-            >
-              <Icon name="folder" size={18} />
-            </button>
-            <button
-              className="icon-btn sm"
-              aria-label="Umbenennen"
-              onClick={async () => {
-                const v = await prompt.ask('Umbenennen', 'Name des Feeds', f.title);
-                if (v?.trim()) update(f.id, { title: v.trim() });
-              }}
-            >
-              <Icon name="edit" size={18} />
-            </button>
-            <button className="icon-btn sm" aria-label="Abo beenden" onClick={async () => (await confirm(`„${f.title}“ nicht mehr abonnieren?`, 'Entfernen', true)) && remove(f.id)}>
-              <Icon name="trash" size={18} />
-            </button>
-          </div>
-        ))
+              </Link>
+              {accounts.length > 0 && (
+                <button className="icon-btn sm" aria-label="In anderes RSS-Konto verschieben" title="In anderes RSS-Konto verschieben" onClick={(e) => moveMenu(e, f)}>
+                  <Icon name="folder" size={18} />
+                </button>
+              )}
+              <button
+                className="icon-btn sm"
+                aria-label="Umbenennen"
+                title="Umbenennen"
+                onClick={async () => {
+                  const v = await prompt.ask('Umbenennen', 'Name des Feeds', f.title);
+                  if (v?.trim()) update(f.id, { title: v.trim() });
+                }}
+              >
+                <Icon name="edit" size={18} />
+              </button>
+              <button className="icon-btn sm" aria-label="Abo beenden" title="Abo beenden" onClick={async () => (await confirm(`„${f.title}“ nicht mehr abonnieren?`, 'Entfernen', true)) && remove(f.id)}>
+                <Icon name="trash" size={18} />
+              </button>
+            </div>
+          );
+        })
       ) : feeds.length > 0 ? (
         <FeedView
           sources={sources}
-          signature={`rss|${tab}|${nonce}|${sources.map((s) => s.key).join()}`}
+          signature={`rss|${accountId ?? ''}|${tab}|${nonce}|${sources.map((s) => s.key).join()}`}
           showSource
           filter={{ hideReadRss: hideRead }}
           emptyTitle="Keine Artikel"
@@ -307,6 +437,7 @@ export function RssPage() {
       ) : null}
       {adding && (
         <AddFeedDialog
+          accountId={accountId ?? (tab !== 'all' && tab !== 'manage' ? tab : undefined)}
           onClose={() => {
             setAdding(false);
             if (params.get('add')) setParams({}, { replace: true });

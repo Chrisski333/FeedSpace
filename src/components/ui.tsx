@@ -1,3 +1,4 @@
+import { HScrollButtons, useHScroll } from '../lib/hscroll';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -41,6 +42,15 @@ export function Avatar({
           <Icon name={NETWORK_ICON[network]} strokeWidth={2.4} />
         </span>
       )}
+    </span>
+  );
+}
+
+/** Rundes Symbol für RSS-Konten (statt eines Profilbilds) */
+export function RssAvatar({ size = 46, color }: { size?: number; color?: string }) {
+  return (
+    <span className="avatar rss-avatar net-rss" style={{ width: size, height: size, ...(color ? { boxShadow: `0 0 0 2px ${color}` } : {}) }}>
+      <Icon name="rss" size={Math.round(size * 0.5)} />
     </span>
   );
 }
@@ -164,7 +174,8 @@ export function Tabs({
   /** Reihenfolge per Drag-and-Drop ändern */
   onReorder?: (ids: string[]) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const h = useHScroll<HTMLElement>();
+  const ref = h.ref;
   const sort = useDragSort(
     tabs.map((t) => t.id),
     (ids) => onReorder?.(ids),
@@ -175,6 +186,7 @@ export function Tabs({
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
   return (
+    <div className="hscroll-wrap">
     <nav className={`tabs${fill ? ' fill' : ''}`} ref={ref} role="tablist">
       {tabs.map((t) => {
         const { className: dnd, ...drag } = onReorder ? sort.itemProps(t.id) : { className: '' };
@@ -197,6 +209,8 @@ export function Tabs({
         );
       })}
     </nav>
+    <HScrollButtons {...h} />
+    </div>
   );
 }
 

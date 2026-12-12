@@ -15,9 +15,11 @@ import { useSettings } from '../state/settings';
 import { errorMessage, toast } from '../state/ui';
 import { uid, nextColor, SOURCE_COLORS } from '../lib/id';
 import { networkOf } from '../lib/sources';
+import { CreateRssAccount, rssAccountPath } from './Rss';
+import { feedsOf, useRss } from '../state/rss';
 import { profilePath } from '../lib/routes';
 import { useTitle } from '../lib/hooks';
-import { Avatar, ErrorBox, Loading, PageHeader, Spinner, useConfirm, useMenu } from '../components/ui';
+import { Avatar, ErrorBox, Loading, PageHeader, RssAvatar, Spinner, useConfirm, useMenu, usePrompt } from '../components/ui';
 
 function storeAccount(data: Omit<Account, 'id' | 'color' | 'addedAt'>): Account {
   const store = useAccounts.getState();
@@ -43,6 +45,14 @@ export function AccountsPage() {
   const menu = useMenu();
   const { confirm, node } = useConfirm();
 
+  const { accounts: rssAccounts, feeds: rssFeeds, updateAccount: updateRss, removeAccount: removeRss, reorderAccounts } = useRss();
+  const { ask, node: promptNode } = usePrompt();
+  const moveRss = (id: string, dir: -1 | 1) => {
+    const ids = rssAccounts.map((a) => a.id);
+    const i = ids.indexOf(id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    reorderAccounts(ids);
+  };
   const toggleDefault = (id: string) => setSettings({ defaultComposeAccounts: defaults.includes(id) ? defaults.filter((x) => x !== id) : [...defaults, id] });
 
   return (
@@ -126,7 +136,67 @@ export function AccountsPage() {
           </button>
         </div>
       ))}
-      {!accounts.length && (
+      {rssAccounts.length > 0 && <div className="section-title">RSS-Konten</div>}
+      {rssAccounts.map((r, i) => {
+        const n = feedsOf(rssFeeds, rssAccounts, r.id).length;
+        return (
+          <div key={r.id} className="feed-row">
+            <Link to={rssAccountPath(r.id)} className="row grow" style={{ color: 'inherit', gap: 12, minWidth: 0 }}>
+              <RssAvatar size={46} />
+              <div className="who">
+                <div className="t row" style={{ gap: 6 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: r.color, flex: 'none' }} />
+                  <span className="ellipsis">{r.name}</span>
+                </div>
+                <div className="s">
+                  RSS-Konto · {n} {n === 1 ? 'Abo' : 'Abos'}
+                </div>
+              </div>
+            </Link>
+            <button
+              className="icon-btn sm"
+              aria-label={`Optionen für ${r.name}`}
+              onClick={(e) =>
+                menu.open(e, [
+                  { icon: 'chevron-up', label: 'Nach oben', hidden: i === 0, onClick: () => moveRss(r.id, -1) },
+                  { icon: 'chevron-down', label: 'Nach unten', hidden: i === rssAccounts.length - 1, onClick: () => moveRss(r.id, 1) },
+                  {
+                    icon: 'edit',
+                    label: 'Umbenennen …',
+                    onClick: async () => {
+                      const v = await ask('RSS-Konto umbenennen', 'Name des Kontos', r.name);
+                      if (v?.trim()) updateRss(r.id, { name: v.trim() });
+                    },
+                  },
+                  { header: true, label: 'Farbe' },
+                  ...SOURCE_COLORS.map((c) => ({
+                    label: (
+                      <span className="row">
+                        <span style={{ width: 16, height: 16, borderRadius: '50%', background: c }} /> {c === r.color ? '(aktuell)' : ''}
+                      </span>
+                    ),
+                    onClick: () => updateRss(r.id, { color: c }),
+                  })),
+                  { separator: true, label: '' },
+                  {
+                    icon: 'logout',
+                    label: 'RSS-Konto entfernen',
+                    danger: true,
+                    onClick: async () => {
+                      if (!(await confirm(`RSS-Konto „${r.name}“ entfernen?${n ? ` Seine ${n} ${n === 1 ? 'Abo wird' : 'Abos werden'} ebenfalls entfernt.` : ''}`, 'Entfernen', true))) return;
+                      removeRss(r.id);
+                      toast('RSS-Konto entfernt', 'success');
+                    },
+                  },
+                ])
+              }
+            >
+              <Icon name="more" size={18} />
+            </button>
+          </div>
+        );
+      })}
+      {!accounts.length && !rssAccounts.length && (
         <div className="pad">
           <button className="btn primary block" onClick={() => navigate('/accounts/add')}>
             Erstes Konto hinzufügen
@@ -135,15 +205,16 @@ export function AccountsPage() {
       )}
       {menu.node}
       {node}
+      {promptNode}
     </>
   );
 }
 
-export type Network = 'bluesky' | 'spark' | 'skylight' | 'mastodon' | 'pixelfed' | 'misskey' | 'lemmy' | 'peertube' | 'fediverse';
+export type Network = 'bluesky' | 'spark' | 'skylight' | 'mastodon' | 'pixelfed' | 'misskey' | 'lemmy' | 'peertube' | 'fediverse' | 'rss';
 type OAuthNetwork = 'mastodon' | 'pixelfed' | 'fediverse';
 type PasswordNetwork = 'lemmy' | 'peertube';
 
-const POPULAR: Record<Exclude<Network, 'bluesky' | 'spark' | 'skylight'>, string[]> = {
+const POPULAR: Record<Exclude<Network, 'bluesky' | 'spark' | 'skylight' | 'rss'>, string[]> = {
   mastodon: ['mastodon.social', 'chaos.social', 'norden.social', 'troet.cafe', 'mastodon.online', 'social.tchncs.de'],
   pixelfed: ['pixelfed.social', 'pixelfed.de', 'pixey.org', 'pxlmo.com'],
   misskey: ['misskey.io', 'misskey.design', 'mi.0px.io'],
@@ -152,7 +223,7 @@ const POPULAR: Record<Exclude<Network, 'bluesky' | 'spark' | 'skylight'>, string
   fediverse: [],
 };
 
-export const NETWORKS: { id: Network; title: string; sub: string; icon: string; cls: string; group: 'at' | 'fedi' }[] = [
+export const NETWORKS: { id: Network; title: string; sub: string; icon: string; cls: string; group: 'at' | 'fedi' | 'other' }[] = [
   { id: 'bluesky', title: 'Bluesky', sub: 'AT Protocol – bsky.social oder eigener PDS', icon: 'butterfly', cls: 'net-bluesky', group: 'at' },
   { id: 'spark', title: 'Spark', sub: 'Fotos und Kurzvideos im AT Protocol', icon: 'spark', cls: 'net-spark', group: 'at' },
   { id: 'skylight', title: 'Skylight', sub: 'Kurzvideos im AT Protocol', icon: 'skylight', cls: 'net-skylight', group: 'at' },
@@ -162,6 +233,7 @@ export const NETWORKS: { id: Network; title: string; sub: string; icon: string; 
   { id: 'lemmy', title: 'Lemmy & PieFed', sub: 'Foren und Communities im Fediverse', icon: 'lemmy', cls: 'net-lemmy', group: 'fedi' },
   { id: 'peertube', title: 'PeerTube', sub: 'Videoplattform im Fediverse', icon: 'peertube', cls: 'net-peertube', group: 'fedi' },
   { id: 'fediverse', title: 'Weitere Fediverse-Server', sub: 'Akkoma, Pleroma, GoToSocial, Friendica, Sharkey, Iceshrimp …', icon: 'globe', cls: 'net-fedi', group: 'fedi' },
+  { id: 'rss', title: 'RSS-Feeds', sub: 'Eigenes Konto für Blogs, Nachrichten, Podcasts – frei benennbar', icon: 'rss', cls: 'net-rss', group: 'other' },
 ];
 
 /** Anmeldeweg für ein bestehendes Konto (erneut anmelden) */
@@ -198,8 +270,11 @@ export function AddAccountPage() {
           <div className="network-grid">{NETWORKS.filter((n) => n.group === 'at').map(card)}</div>
           <div className="section-title" style={{ textAlign: 'left', padding: '20px 0 8px' }}>Fediverse (ActivityPub)</div>
           <div className="network-grid">{NETWORKS.filter((n) => n.group === 'fedi').map(card)}</div>
+          <div className="section-title" style={{ textAlign: 'left', padding: '20px 0 8px' }}>Weitere Quellen</div>
+          <div className="network-grid">{NETWORKS.filter((n) => n.group === 'other').map(card)}</div>
         </div>
       )}
+      {network === 'rss' && <CreateRssAccount />}
       {(network === 'bluesky' || network === 'spark' || network === 'skylight') && (
         <BlueskyLogin key={network} software={network} initialHandle={params.get('handle') ?? ''} initialService={server} />
       )}

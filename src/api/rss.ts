@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { effectiveSortAt } from '../lib/futureItems';
 import type { Page, RssFeed, UMedia, UPost } from './types';
 import { fetchCrossOrigin, hostOf } from '../lib/http';
 import { htmlToText, sanitizeHtml } from '../lib/html';
@@ -406,7 +407,8 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
       url: parsed.siteUrl ?? feed.siteUrl,
     },
     createdAt,
-    sortAt: createdAt,
+    // Vordatierte Einträge bleiben bis zu ihrem Datum dort, wo sie zuerst auftauchten
+    sortAt: effectiveSortAt(key, createdAt),
     editedAt: item.updated && item.published && item.updated !== item.published ? item.updated : undefined,
     title: item.title || undefined,
     content: { html, text },

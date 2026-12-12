@@ -1,3 +1,4 @@
+import { ScrollChips } from '../lib/hscroll';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -99,7 +100,7 @@ export function SearchPage() {
           </div>
         </form>
         {accounts.length > 1 && (
-          <div className="chips scroll" style={{ paddingTop: 0 }}>
+          <ScrollChips style={{ paddingTop: 0 }}>
             <button className={`chip${all ? ' active' : ''}`} onClick={() => set({ account: 'all' })}>
               <Icon name="all-accounts" size={16} /> Alle Konten
             </button>
@@ -108,7 +109,7 @@ export function SearchPage() {
                 <Avatar src={a.avatar} size={18} network={networkOf(a)} /> @{a.handle}
               </button>
             ))}
-          </div>
+          </ScrollChips>
         )}
         {q && <Tabs tabs={tabs} active={kind} onChange={(id) => set({ type: id })} />}
       </PageHeader>
@@ -273,13 +274,13 @@ export function ExplorePage() {
     <>
       <PageHeader title="Entdecken">
         {accounts.length > 1 && (
-          <div className="chips scroll">
+          <ScrollChips>
             {accounts.map((a) => (
               <button key={a.id} className={`chip${a.id === accountId ? ' active' : ''}`} onClick={() => setAccountId(a.id)}>
                 <Avatar src={a.avatar} size={18} network={networkOf(a)} /> {a.server}
               </button>
             ))}
-          </div>
+          </ScrollChips>
         )}
       </PageHeader>
       {!accounts.length ? <Empty title="Keine Konten" icon="compass">Füge ein Konto hinzu, um Trends und Vorschläge zu sehen.</Empty> : <ExploreContent key={accountId} accountId={accountId} />}

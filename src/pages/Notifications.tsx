@@ -1,3 +1,4 @@
+import { ScrollChips } from '../lib/hscroll';
 import { NotificationRequestsBanner } from './MastodonTools';
 import { useSettings } from '../state/settings';
 import { isNotificationFromMutedDomain } from '../lib/domains';
@@ -137,7 +138,7 @@ export function NotificationsPage({ embedded }: { embedded?: boolean } = {}) {
           ]}
         />
         {accounts.length > 1 && (
-          <div className="chips scroll">
+          <ScrollChips>
             <button className={`chip${!only ? ' active' : ''}`} onClick={() => setOnly(null)}>
               <Icon name="all-accounts" size={16} /> Alle Konten {unread.total > 0 && <span className="badge" style={{ border: 0 }}>{unread.total}</span>}
             </button>
@@ -147,7 +148,7 @@ export function NotificationsPage({ embedded }: { embedded?: boolean } = {}) {
                 {unread.byAccount[a.id] > 0 && <span className="badge" style={{ border: 0 }}>{unread.byAccount[a.id]}</span>}
               </button>
             ))}
-          </div>
+          </ScrollChips>
         )}
       </HeaderShell>
       {!accounts.length && <Empty title="Keine Konten" icon="bell">Füge ein Konto hinzu, um Mitteilungen zu sehen.</Empty>}

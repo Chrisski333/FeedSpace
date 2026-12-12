@@ -1,3 +1,4 @@
+import { ScrollChips } from '../lib/hscroll';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ import { Avatar, Empty, ErrorBox, LoadMore, Loading, Modal, PageHeader, SettingR
 import { ReportDialog } from '../components/ReportDialog';
 import { AddToCollectionDialog, ProfileCollections } from './Collections';
 import { ProfileStarterPacks } from './StarterPacks';
+import { isPixelfed, ProfilePixelfedCollections } from './Pixelfed';
 import { authorDomain } from '../lib/domains';
 import { hasDomainBlocks } from '../lib/mastoFeatures';
 import { accountDomain, blockDomainVia, isDomainMuted, toggleDomainMute } from '../lib/domainActions';
@@ -51,7 +53,7 @@ export function ProfilePage() {
   const openComposer = useUi((s) => s.openComposer);
   const menu = useMenu();
   const { confirm, node: confirmNode } = useConfirm();
-  const [tab, setTab] = useState<AuthorFeedFilter | 'grid' | 'collections' | 'starterpacks'>('posts');
+  const [tab, setTab] = useState<AuthorFeedFilter | 'grid' | 'collections' | 'starterpacks' | 'pfcollections'>('posts');
   const [collectionPicker, setCollectionPicker] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -64,7 +66,7 @@ export function ProfilePage() {
 
   const sources = useMemo(
     () =>
-      p && tab !== 'grid' && tab !== 'collections' && tab !== 'starterpacks'
+      p && tab !== 'grid' && tab !== 'collections' && tab !== 'starterpacks' && tab !== 'pfcollections'
         ? [{ key: `profile:${accountId}:${p.id}:${tab}`, fetch: (c?: string) => getClient(accountId).getAuthorFeed(p.id, tab, c) }]
         : [],
     [p, tab, accountId],
@@ -164,6 +166,7 @@ export function ProfilePage() {
     ...(client.features.likesTab && p?.isSelf ? [{ id: 'likes', label: 'Likes' }] : []),
     ...(client.features.collections ? [{ id: 'collections', label: 'Collections' }] : []),
     ...(apiFamily(account) === 'bsky' ? [{ id: 'starterpacks', label: 'Starterpacks' }] : []),
+    ...(isPixelfed(account) ? [{ id: 'pfcollections', label: 'Sammlungen' }] : []),
   ];
 
   return (
@@ -273,6 +276,8 @@ export function ProfilePage() {
             <Empty title="Du wurdest blockiert" icon="block" />
           ) : tab === 'grid' ? (
             <PhotoGrid accountId={accountId} actorId={p.id} />
+          ) : tab === 'pfcollections' ? (
+            <ProfilePixelfedCollections accountId={accountId} actorId={p.id} isSelf={p.isSelf} />
           ) : tab === 'starterpacks' ? (
             <ProfileStarterPacks accountId={accountId} actorId={p.id} isSelf={p.isSelf} />
           ) : tab === 'collections' ? (
@@ -613,13 +618,13 @@ export function TagPage() {
         }
       >
         {accounts.length > 1 && (
-          <div className="chips scroll">
+          <ScrollChips>
             {accounts.map((a) => (
               <button key={a.id} className={`chip${a.id === accountId ? ' active' : ''}`} onClick={() => navigate(`/tag/${a.id}/${encodeURIComponent(name)}`, { replace: true })}>
                 <Avatar src={a.avatar} size={18} network={networkOf(a)} /> @{a.handle}
               </button>
             ))}
-          </div>
+          </ScrollChips>
         )}
       </PageHeader>
       <FeedView sources={sources} signature={`${accountId}|${name}`} emptyTitle={`Keine Beiträge mit #${name}`} />

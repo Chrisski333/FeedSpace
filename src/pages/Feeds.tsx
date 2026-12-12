@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Icon } from '../icons/Icon';
 import { useAccounts } from '../state/accounts';
-import { useRss } from '../state/rss';
+import { feedsOf, useRss } from '../state/rss';
 import { useMixes, sourceKey, type Mix, type SourceRef } from '../state/mixes';
 import { feedTerms, getClient, hasFeedSearch } from '../api/registry';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { feedPath } from '../lib/routes';
 import { uid } from '../lib/id';
 import { useDebounced, useTitle } from '../lib/hooks';
 import { errorMessage, toast } from '../state/ui';
-import { Avatar, Empty, ErrorBox, Loading, PageHeader, Switch, useConfirm } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Loading, PageHeader, Switch, useConfirm, RssAvatar } from '../components/ui';
 import type { FeedDescriptor } from '../api/types';
 
 const FEED_ICONS: Record<FeedDescriptor['kind'], string> = {
@@ -36,6 +36,7 @@ export function FeedsPage() {
   useTitle('Feeds');
   const accounts = useAccounts((s) => s.accounts);
   const rssFeeds = useRss((s) => s.feeds);
+  const rssAccounts = useRss((s) => s.accounts);
   const { mixes, remove, move, hiddenTabs, toggleTab } = useMixes();
   const navigate = useNavigate();
   const { confirm, node } = useConfirm();
@@ -139,13 +140,42 @@ export function FeedsPage() {
         );
       })}
       <div className="section-title">RSS</div>
-      <Link to="/rss" className="feed-row">
-        <span className="feed-tile net-rss">
-          <Icon name="rss" />
+      {rssAccounts.map((r) => {
+        const n = feedsOf(rssFeeds, rssAccounts, r.id).length;
+        return (
+          <div key={r.id} className="feed-row">
+            <Link to={`/rss-account/${r.id}`} className="row grow" style={{ color: 'inherit', gap: 12, minWidth: 0 }}>
+              <RssAvatar size={40} color={r.color} />
+              <div className="who">
+                <div className="t">{r.name}</div>
+                <div className="s">
+                  RSS-Konto · {n} {n === 1 ? 'Abo' : 'Abos'}
+                </div>
+              </div>
+            </Link>
+            <button className="icon-btn sm" title={hiddenTabs.includes(`rss:${r.id}`) ? 'Auf Startseite anzeigen' : 'Von Startseite ausblenden'} onClick={() => toggleTab(`rss:${r.id}`)}>
+              <Icon name={hiddenTabs.includes(`rss:${r.id}`) ? 'eye-off' : 'eye'} size={18} />
+            </button>
+          </div>
+        );
+      })}
+      {rssAccounts.length > 1 && (
+        <Link to="/rss" className="feed-row">
+          <span className="feed-tile net-rss">
+            <Icon name="rss" />
+          </span>
+          <div className="who">
+            <div className="t">Alle RSS-Artikel</div>
+            <div className="s">{rssFeeds.length} Abonnements aus allen RSS-Konten</div>
+          </div>
+        </Link>
+      )}
+      <Link to="/accounts/add?network=rss" className="feed-row">
+        <span className="feed-tile">
+          <Icon name="plus" />
         </span>
         <div className="who">
-          <div className="t">RSS-Feeds</div>
-          <div className="s">{rssFeeds.length} Abonnements</div>
+          <div className="t">RSS-Konto anlegen</div>
         </div>
       </Link>
       {node}
@@ -159,6 +189,8 @@ function describeMix(m: Mix, nAcc: number, nRss: number): string {
   if (m.includeAllRss) parts.push(`alle ${nRss} RSS-Feeds`);
   const acc = m.sources.filter((s) => s.type === 'account').length;
   const rss = m.sources.filter((s) => s.type === 'rss').length;
+  const rssAcc = m.sources.filter((s) => s.type === 'rssAccount').length;
+  if (rssAcc) parts.push(`${rssAcc} RSS-Konto${rssAcc > 1 ? 'en' : ''}`);
   if (acc) parts.push(`${acc} Konto-Feed${acc > 1 ? 's' : ''}`);
   if (rss) parts.push(`${rss} RSS-Feed${rss > 1 ? 's' : ''}`);
   if (m.mediaOnly) parts.push('nur Medien');
@@ -242,6 +274,7 @@ export function MixEditorPage() {
   const add = useMixes((s) => s.add);
   const update = useMixes((s) => s.update);
   const accounts = useAccounts((s) => s.accounts);
+  const rssAccounts = useRss((s) => s.accounts);
   const rssFeeds = useRss((s) => s.feeds);
   const [mix, setMix] = useState<Mix>(
     existing ?? { id: uid('mix_'), name: '', icon: 'mix', sources: [], showReposts: true, showReplies: true, mediaOnly: false },
@@ -346,20 +379,32 @@ export function MixEditorPage() {
       <div className="section-title">RSS-Feeds</div>
       {rssFeeds.length === 0 && (
         <div className="pad small muted">
-          Noch keine RSS-Feeds. <Link to="/rss?add=1">Jetzt hinzufügen</Link>
+          Noch keine RSS-Feeds. <Link to="/accounts/add?network=rss">RSS-Konto anlegen</Link>
         </div>
       )}
-      {rssFeeds.map((f) => {
-        const ref: SourceRef = { type: 'rss', feedId: f.id };
+      {rssAccounts.map((r) => {
+        const accRef: SourceRef = { type: 'rssAccount', rssAccountId: r.id };
+        const whole = has(accRef) || !!mix.includeAllRss;
         return (
-          <label key={f.id} className="source-pick">
-            <input type="checkbox" checked={has(ref) || !!mix.includeAllRss} disabled={mix.includeAllRss} onChange={() => toggle(ref)} />
-            <Avatar src={f.icon} name={f.title} size={32} square />
-            <span className="grow">
-              {f.title}
-              {f.folder && <span className="muted small"> · {f.folder}</span>}
-            </span>
-          </label>
+          <div key={r.id}>
+            <label className="source-pick">
+              <input type="checkbox" checked={whole} disabled={mix.includeAllRss} onChange={() => toggle(accRef)} />
+              <RssAvatar size={32} color={r.color} />
+              <span className="grow">
+                <b>{r.name}</b> <span className="muted small">· ganzes RSS-Konto</span>
+              </span>
+            </label>
+            {feedsOf(rssFeeds, rssAccounts, r.id).map((f) => {
+              const ref: SourceRef = { type: 'rss', feedId: f.id };
+              return (
+                <label key={f.id} className="source-pick" style={{ paddingLeft: 40 }}>
+                  <input type="checkbox" checked={has(ref) || whole} disabled={whole} onChange={() => toggle(ref)} />
+                  <Avatar src={f.icon} name={f.title} size={28} square />
+                  <span className="grow">{f.title}</span>
+                </label>
+              );
+            })}
+          </div>
         );
       })}
       {!accounts.length && !rssFeeds.length && <Empty title="Keine Quellen" icon="mix">Füge zuerst Konten oder RSS-Feeds hinzu.</Empty>}

@@ -11,7 +11,9 @@ import { useRss } from '../state/rss';
 import { apiFamily, getClient } from '../api/registry';
 import { authorDomain } from '../lib/domains';
 import { accountDomain, blockDomainVia, isDomainMuted, toggleDomainMute } from '../lib/domainActions';
+import { isFutureDated } from '../lib/futureItems';
 import { InteractionSettingsDialog } from './InteractionSettings';
+import { AddToPixelfedCollectionDialog, isPixelfed } from '../pages/Pixelfed';
 import { hasDomainBlocks } from '../lib/mastoFeatures';
 import { compactNumber, fullTime, shortTime } from '../lib/time';
 import { feedPath, postPath, profilePath } from '../lib/routes';
@@ -144,6 +146,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
   const [translation, setTranslation] = useState<{ html: string; detected?: string } | null>(null);
   const [reporting, setReporting] = useState(false);
   const [gating, setGating] = useState(false);
+  const [pfCollecting, setPfCollecting] = useState(false);
   const qc = useQueryClient();
   const menu = useMenu();
   const { confirm, node: confirmNode } = useConfirm();
@@ -221,6 +224,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
         { icon: 'pin', label: post.viewer.pinned ? 'Vom Profil lösen' : 'Am Profil anpinnen', onClick: () => pinPost(post), hidden: !post.isOwn || !client?.pinPost },
         { icon: 'edit', label: 'Bearbeiten', onClick: () => openComposer({ editOf: post }), hidden: !post.isOwn || !features?.edit },
         { icon: 'mute', label: post.viewer.threadMuted ? 'Unterhaltung nicht mehr stummschalten' : 'Unterhaltung stummschalten', onClick: () => muteThread(post), hidden: !client?.muteThread },
+        { icon: 'layers', label: 'Zu Sammlung hinzufügen …', onClick: () => setPfCollecting(true), hidden: !post.isOwn || !client || !isPixelfed(client.account) || !post.media.length },
         { icon: 'sliders', label: 'Wer darf antworten/zitieren …', onClick: () => setGating(true), hidden: !post.isOwn || !isBsky || !client?.setInteractionSettings },
         {
           icon: post.hiddenByAuthor ? 'eye' : 'eye-off',
@@ -578,6 +582,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
         {promptNode}
         {reporting && <ReportDialog sourceId={post.sourceId} target={{ post }} onClose={() => setReporting(false)} />}
         {gating && <InteractionSettingsDialog post={post} onClose={() => setGating(false)} />}
+        {pfCollecting && <AddToPixelfedCollectionDialog post={post} onClose={() => setPfCollecting(false)} />}
       </article>
     );
   }
@@ -605,8 +610,8 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
           {!isRss && <span className="handle">@{post.author.handle}</span>}
           {isRss && post.author.handle && <span className="handle">{post.author.handle}</span>}
           <span className="sep">·</span>
-          <time className="time" dateTime={post.createdAt} title={fullTime(post.createdAt)}>
-            {shortTime(post.createdAt)}
+          <time className="time" dateTime={post.createdAt} title={isFutureDated(post.createdAt) ? `Vordatiert auf ${fullTime(post.createdAt)}` : fullTime(post.createdAt)}>
+            {isFutureDated(post.createdAt) ? `vordatiert · ${fullTime(post.createdAt)}` : shortTime(post.createdAt)}
           </time>
           {post.visibility && post.visibility !== 'public' && (
             <span className="vis" title={VIS_ICON[post.visibility]?.label}>
@@ -628,6 +633,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
       {promptNode}
       {reporting && <ReportDialog sourceId={post.sourceId} target={{ post }} onClose={() => setReporting(false)} />}
         {gating && <InteractionSettingsDialog post={post} onClose={() => setGating(false)} />}
+        {pfCollecting && <AddToPixelfedCollectionDialog post={post} onClose={() => setPfCollecting(false)} />}
     </article>
   );
 }

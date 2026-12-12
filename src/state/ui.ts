@@ -69,3 +69,13 @@ export function errorMessage(e: unknown): string {
   for (const [re, msg] of KNOWN_ERRORS) if (re.test(raw)) return msg;
   return raw;
 }
+
+/**
+ * Für diese Sitzung ausgeblendete Fehlermeldungen von Quellen (z. B. nicht
+ * erreichbare RSS-Feeds). Bewusst nicht gespeichert: Nach einem Neustart
+ * erscheinen die Meldungen wieder, falls die Quelle dann noch nicht erreichbar ist.
+ */
+export const useDismissedErrors = create<{ keys: Record<string, true>; dismiss: (key: string) => void }>()((set) => ({
+  keys: {},
+  dismiss: (key) => set((s) => ({ keys: { ...s.keys, [key]: true } })),
+}));

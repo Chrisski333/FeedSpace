@@ -1,3 +1,4 @@
+import { ScrollChips } from '../lib/hscroll';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -53,7 +54,7 @@ export function MessagesPage() {
         }
       >
         {accounts.length > 1 && (
-          <div className="chips scroll">
+          <ScrollChips>
             <button className={`chip${!only ? ' active' : ''}`} onClick={() => setOnly(null)}>
               Alle
             </button>
@@ -62,7 +63,7 @@ export function MessagesPage() {
                 <Avatar src={a.avatar} size={18} network={networkOf(a)} /> @{a.handle}
               </button>
             ))}
-          </div>
+          </ScrollChips>
         )}
       </PageHeader>
       <div className="info-box">

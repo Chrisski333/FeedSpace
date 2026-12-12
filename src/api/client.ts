@@ -25,8 +25,7 @@ import type {
   UFilter,
   ULabeler,
   UThread,
-  UTrend,
-} from './types';
+  UTrend, UStoryGroup, UPixelfedCollection } from './types';
 
 export type AuthorFeedFilter = 'posts' | 'replies' | 'media' | 'likes' | 'pinned';
 
@@ -140,6 +139,22 @@ export interface NetworkClient {
   getNotificationRequestItems?(accountId: string): Promise<UNotification[]>;
   getNotificationPolicy?(): Promise<UNotificationPolicy>;
   setNotificationPolicy?(policy: Partial<UNotificationPolicy>): Promise<void>;
+  // Pixelfed: Stories (24 Stunden sichtbar)
+  getStories?(): Promise<{ self?: UStoryGroup; groups: UStoryGroup[] }>;
+  markStorySeen?(id: string): Promise<void>;
+  replyToStory?(id: string, text: string): Promise<void>;
+  postStory?(file: File, duration: number, opts?: { canReply?: boolean; canReact?: boolean }): Promise<void>;
+  deleteStory?(id: string): Promise<void>;
+
+  // Pixelfed: eigene Sammlungen (Collections) von Fotobeiträgen
+  getPixelfedCollections?(accountId: string): Promise<UPixelfedCollection[]>;
+  getPixelfedCollection?(id: string): Promise<UPixelfedCollection>;
+  getPixelfedCollectionItems?(id: string, cursor?: string): Promise<Page<UPost>>;
+  createPixelfedCollection?(input: { title: string; description?: string; visibility: UPixelfedCollection['visibility'] }): Promise<UPixelfedCollection>;
+  updatePixelfedCollection?(id: string, input: { title: string; description?: string; visibility: UPixelfedCollection['visibility'] }): Promise<void>;
+  deletePixelfedCollection?(id: string): Promise<void>;
+  addToPixelfedCollection?(collectionId: string, postId: string): Promise<void>;
+  removeFromPixelfedCollection?(collectionId: string, postId: string): Promise<void>;
   getBlockedDomains?(): Promise<string[]>;
   blockDomain?(domain: string, block: boolean): Promise<void>;
 

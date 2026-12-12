@@ -13,7 +13,7 @@ import { compactNumber } from '../lib/time';
 import { profilePath, tagPath } from '../lib/routes';
 import { requestFeedRefresh } from '../lib/feedEvents';
 import { useDragSort } from '../lib/dragSort';
-import { Avatar, Sparkline } from './ui';
+import { Avatar, Sparkline, RssAvatar } from './ui';
 
 interface NavItem {
   to: string;
@@ -35,7 +35,6 @@ function useNavItems(): NavItem[] {
     { to: '/notifications', icon: 'bell', activeIcon: 'bell-fill', label: 'Mitteilungen', badge: notif },
     { to: '/messages', icon: 'chat', activeIcon: 'chat-fill', label: 'Nachrichten', badge: dms },
     { to: '/feeds', icon: 'feed', label: 'Feeds' },
-    { to: '/rss', icon: 'rss', label: 'RSS-Feeds' },
     { to: '/lists', icon: 'list', label: 'Listen' },
     { to: '/bookmarks', icon: 'bookmark', activeIcon: 'bookmark-fill', label: 'Lesezeichen' },
     { to: '/accounts', icon: 'user', activeIcon: 'user-fill', label: 'Konten' },
@@ -93,6 +92,13 @@ function AccountStack({ onNavigate }: { onNavigate?: () => void }) {
     reorder,
     'y',
   );
+  const rssAccounts = useRss((s) => s.accounts);
+  const reorderRss = useRss((s) => s.reorderAccounts);
+  const rssSort = useDragSort(
+    rssAccounts.map((a) => a.id),
+    reorderRss,
+    'y',
+  );
   return (
     <div className="nav-accounts">
       {accounts.map((a) => {
@@ -113,6 +119,26 @@ function AccountStack({ onNavigate }: { onNavigate?: () => void }) {
               <span className="muted small">@{a.handle}</span>
             </span>
           </Link>
+        );
+      })}
+      {rssAccounts.map((r) => {
+        const { className: dnd, ...drag } = rssSort.itemProps(r.id);
+        return (
+          <NavLink
+            key={r.id}
+            to={`/rss-account/${r.id}`}
+            className={({ isActive }) => `navlink${isActive ? ' active' : ''}${dnd ? ' ' + dnd : ''}`}
+            onClick={onNavigate}
+            title={`RSS-Konto „${r.name}“ · zum Umsortieren ziehen`}
+            {...drag}
+          >
+            <RssAvatar size={32} color={r.color} />
+            <span className="label ellipsis" style={{ fontSize: '.9rem', minWidth: 0 }}>
+              <span className="bold">{r.name}</span>
+              <br />
+              <span className="muted small">RSS-Konto</span>
+            </span>
+          </NavLink>
         );
       })}
       <Link to="/accounts/add" className="navlink" onClick={onNavigate} title="Konto hinzufügen">
@@ -259,7 +285,6 @@ function Trends() {
 
 function MyFeeds() {
   const mixes = useMixes((s) => s.mixes);
-  const rssCount = useRss((s) => s.feeds.length);
   return (
     <div className="side-card">
       <h3>Meine Feeds</h3>
@@ -271,11 +296,6 @@ function MyFeeds() {
           <Icon name={m.icon} /> <span className="ellipsis">{m.name}</span>
         </Link>
       ))}
-      {rssCount > 0 && (
-        <Link to="/rss" className="side-link">
-          <Icon name="rss" /> RSS-Feeds <span className="sub">({rssCount})</span>
-        </Link>
-      )}
       <Link to="/feeds/new" className="side-link" style={{ color: 'var(--brand)' }}>
         <Icon name="plus" /> Feed kombinieren
       </Link>

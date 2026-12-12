@@ -4,7 +4,9 @@ import { persist } from 'zustand/middleware';
 /** Eine Quelle in einem gemeinsamen Feed („Mix“) */
 export type SourceRef =
   | { type: 'account'; accountId: string; feedId: string; feedName?: string }
-  | { type: 'rss'; feedId: string };
+  | { type: 'rss'; feedId: string }
+  /** alle Feeds eines RSS-Kontos – auch solche, die später hinzukommen */
+  | { type: 'rssAccount'; rssAccountId: string };
 
 export interface Mix {
   id: string;
@@ -78,7 +80,7 @@ export const useMixes = create<MixStore>()(
 );
 
 export function sourceKey(s: SourceRef): string {
-  return s.type === 'account' ? `a:${s.accountId}:${s.feedId}` : `r:${s.feedId}`;
+  return s.type === 'account' ? `a:${s.accountId}:${s.feedId}` : s.type === 'rssAccount' ? `ra:${s.rssAccountId}` : `r:${s.feedId}`;
 }
 
 /** Tabs nach gespeicherter Reihenfolge sortieren; neue Tabs behalten ihren Platz am Ende */

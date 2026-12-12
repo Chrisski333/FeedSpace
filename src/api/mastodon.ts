@@ -29,8 +29,7 @@ import type {
   URelationship,
   UThread,
   UThreadNode,
-  UTrend,
-} from './types';
+  UTrend, UStoryGroup, UPixelfedCollection } from './types';
 import { emojify, htmlToText, sanitizeHtml } from '../lib/html';
 import { detectEmbed, directMediaType } from '../lib/embeds';
 import { HttpError, hostOf } from '../lib/http';
@@ -1011,6 +1010,121 @@ export class MastodonClient implements NetworkClient {
     const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^@/, '').split('/')[0];
     if (block) await this.req('POST', '/api/v1/domain_blocks', { json: { domain: d } });
     else await this.req('DELETE', '/api/v1/domain_blocks', { query: { domain: d } });
+  }
+
+  // ---------------- Pixelfed: Stories ----------------
+
+  private storyGroup(g: any, isSelf = false): UStoryGroup {
+    const user = g.user ?? {};
+    const handle = String(user.username_acct ?? user.username ?? '');
+    return {
+      id: String(user.id ?? ''),
+      sourceId: this.account.id,
+      handle: handle.includes('@') ? handle : `${handle}@${this.host}`,
+      avatar: user.avatar,
+      isSelf: isSelf || !!user.is_author,
+      seen: isSelf || !!g.seen,
+      url: g.url,
+      items: (g.nodes ?? []).map((n: any) => ({
+        id: String(n.id),
+        type: n.type === 'video' ? 'video' : 'photo',
+        src: n.src,
+        duration: Math.max(3, Number(n.duration) || 5),
+        seen: isSelf || !!n.seen,
+        createdAt: n.created_at,
+      })),
+    };
+  }
+
+  async getStories(): Promise<{ self?: UStoryGroup; groups: UStoryGroup[] }> {
+    const r = await this.get('/api/v1.1/stories/carousel');
+    const self = r?.self?.nodes?.length ? this.storyGroup(r.self, true) : undefined;
+    const groups = (r?.nodes ?? []).map((g: any) => this.storyGroup(g)).filter((g: UStoryGroup) => g.items.length && !g.isSelf);
+    return { self, groups };
+  }
+
+  async markStorySeen(id: string) {
+    await this.post('/api/v1.1/stories/seen', { id });
+  }
+
+  async replyToStory(id: string, text: string) {
+    await this.post('/api/v1.1/stories/comment', { sid: id, caption: text });
+  }
+
+  async postStory(file: File, duration: number, opts: { canReply?: boolean; canReact?: boolean } = {}) {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('duration', String(duration));
+    const added = (await this.req('POST', '/api/v1.1/stories/add', { form })).data;
+    if (!added?.media_id) throw new Error(added?.msg ?? 'Story konnte nicht hochgeladen werden.');
+    await this.post('/api/v1.1/stories/publish', { media_id: added.media_id, duration, can_reply: opts.canReply ?? true, can_react: opts.canReact ?? true });
+  }
+
+  async deleteStory(id: string) {
+    await this.post(`/api/v1.1/stories/self-expire/${id}`);
+  }
+
+  // ---------------- Pixelfed: Sammlungen ----------------
+
+  private pfCollection(c: any): UPixelfedCollection {
+    return {
+      id: String(c.id),
+      sourceId: this.account.id,
+      ownerId: String(c.pid ?? c.account?.id ?? ''),
+      title: c.title || 'Ohne Titel',
+      description: c.description || undefined,
+      visibility: c.visibility === 'private' || c.visibility === 'draft' ? c.visibility : 'public',
+      thumb: c.thumb && !/no-preview/.test(c.thumb) ? c.thumb : (c.thumbnail ?? undefined),
+      url: c.url,
+      updatedAt: c.updated_at ?? undefined,
+      published: !!c.published_at,
+      postCount: c.post_count ?? c.items?.length ?? undefined,
+    };
+  }
+
+  async getPixelfedCollections(accountId: string): Promise<UPixelfedCollection[]> {
+    const r = accountId === this.account.userId ? await this.get('/api/v1.1/collections/self') : await this.get(`/api/v1.1/collections/accounts/${accountId}`);
+    return (Array.isArray(r) ? r : Object.values(r ?? {})).filter(Boolean).map((c: any) => this.pfCollection(c));
+  }
+
+  async getPixelfedCollection(id: string): Promise<UPixelfedCollection> {
+    return this.pfCollection(await this.get(`/api/v1.1/collections/view/${id}`));
+  }
+
+  async getPixelfedCollectionItems(id: string, cursor?: string): Promise<Page<UPost>> {
+    const page = Number(cursor ?? 1);
+    const r = await this.get<any[]>(`/api/v1.1/collections/items/${id}`, { page });
+    const items = (r ?? []).map((x) => this.status(x)).filter(Boolean) as UPost[];
+    // Pixelfed liefert je Seite 10 Beiträge
+    return { items, cursor: (r ?? []).length >= 10 ? String(page + 1) : undefined };
+  }
+
+  async createPixelfedCollection(input: { title: string; description?: string; visibility: UPixelfedCollection['visibility'] }): Promise<UPixelfedCollection> {
+    try {
+      // Neuere Pixelfed-Versionen: eigene Schnittstelle zum Anlegen
+      const r = await this.post('/api/v1.2/collections', { title: input.title, description: input.description ?? '', visibility: input.visibility });
+      return this.pfCollection(r?.data ?? r);
+    } catch (e) {
+      if (e instanceof HttpError && (e.status === 404 || e.status === 405))
+        throw new Error('Dieser Pixelfed-Server erlaubt das Anlegen neuer Sammlungen nur auf seiner Website. Bestehende Sammlungen kannst du hier ansehen, bearbeiten und füllen.');
+      throw e;
+    }
+  }
+
+  async updatePixelfedCollection(id: string, input: { title: string; description?: string; visibility: UPixelfedCollection['visibility'] }) {
+    await this.post(`/api/v1.1/collections/update/${id}`, { title: input.title, description: input.description ?? '', visibility: input.visibility });
+  }
+
+  async deletePixelfedCollection(id: string) {
+    await this.req('DELETE', `/api/v1.1/collections/delete/${id}`);
+  }
+
+  async addToPixelfedCollection(collectionId: string, postId: string) {
+    await this.post('/api/v1.1/collections/add', { collection_id: Number(collectionId), post_id: Number(postId) });
+  }
+
+  async removeFromPixelfedCollection(collectionId: string, postId: string) {
+    await this.post('/api/v1.1/collections/remove', { collection_id: Number(collectionId), post_id: Number(postId) });
   }
 
   // ---------------- Collections (Mastodon 4.6+) ----------------

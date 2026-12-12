@@ -6,7 +6,8 @@ import { uid } from '../lib/id';
 export type ColumnDef =
   | { id: string; kind: 'mix'; mixId: string }
   | { id: string; kind: 'feed'; accountId: string; feedId: string; name?: string }
-  | { id: string; kind: 'notifications' };
+  | { id: string; kind: 'notifications' }
+  | { id: string; kind: 'rss'; rssAccountId: string };
 
 /** Spalte ohne ID (für „hinzufügen“) – Omit je Variante */
 export type NewColumn = ColumnDef extends infer T ? (T extends ColumnDef ? Omit<T, 'id'> : never) : never;

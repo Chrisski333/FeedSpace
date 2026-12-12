@@ -334,6 +334,36 @@ function buildRoutes() {
     type: 'application/atom+xml',
     body: `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Raumfahrt-News</title><link href="https://news.test/"/><entry><id>urn:rn:1</id><title>Neue Mondmission gestartet</title><link href="https://news.test/mond"/><updated>${ago(30)}</updated><content type="html">&lt;p&gt;Die Rakete hob pünktlich ab.&lt;/p&gt;</content></entry></feed>`,
   };
+
+  // 1.0.0: vordatierter RSS-Eintrag, nicht erreichbarer Feed, viele Feeds, Pixelfed
+  r['future.test/feed.xml'] = {
+    status: 200,
+    type: 'application/rss+xml',
+    body: `<?xml version="1.0"?><rss version="2.0"><channel><title>Zukunftsblog</title><link>https://future.test/</link>
+<item><title>Vordatiert: Sonnenfinsternis-Vorschau</title><link>https://future.test/sofi</link><guid>sofi</guid><pubDate>${new Date(now + 3 * 86400000).toUTCString()}</pubDate><description>Erscheint erst in drei Tagen.</description></item>
+<item><title>Ganz alter Artikel über Kometen</title><link>https://future.test/alt</link><guid>alt</guid><pubDate>${new Date(now - 3 * 86400000).toUTCString()}</pubDate><description>Alt.</description></item>
+</channel></rss>`,
+  };
+  r['down.test/feed.xml'] = { status: 503, type: 'text/plain', body: 'Wartung' };
+  for (let i = 1; i <= 14; i++)
+    r[`many${i}.test/feed.xml`] = { status: 200, type: 'application/rss+xml', body: `<?xml version="1.0"?><rss version="2.0"><channel><title>Feed Nr. ${i}</title><link>https://many${i}.test/</link><item><title>Artikel ${i}</title><link>https://many${i}.test/a</link><guid>a${i}</guid><pubDate>${new Date(now - (200 + i) * 60000).toUTCString()}</pubDate></item></channel></rss>` };
+  const px = { id: '42', username: 'ich', acct: 'ich', display_name: 'Ich auf Pixelfed', avatar: img('px-me', 100, 100), url: 'https://pixel.test/ich', emojis: [], bot: false };
+  const lena = { id: '51', username: 'lena', acct: 'lena', display_name: 'Lena Linse', avatar: img('px-lena', 100, 100), url: 'https://pixel.test/lena', emojis: [], bot: false };
+  const pxPost = (id, min, text) => ({ ...status(id, px, min, `<p>${text}</p>`), url: `https://pixel.test/p/ich/${id}`, uri: `https://pixel.test/p/ich/${id}`, media_attachments: [{ id: `pm${id}`, type: 'image', url: img(`px${id}`, 1080, 1080), preview_url: img(`px${id}`, 400, 400), description: text, meta: { original: { width: 1080, height: 1080 } } }] });
+  r['pixel.test/api/v1/timelines/home'] = { ...J([pxPost('701', 9, 'Milchstraße über dem Watzmann'), pxPost('702', 50, 'Mondaufgang am See')]), paged: true };
+  r['pixel.test/api/v1/statuses/701'] = J(pxPost('701', 9, 'Milchstraße über dem Watzmann'));
+  r['pixel.test/api/v1/accounts/42'] = J({ ...px, note: '<p>Nachtfotografie</p>', followers_count: 10, following_count: 5, statuses_count: 2, header: img('px-head', 1200, 400), created_at: ago(99999) });
+  r['pixel.test/api/v1/accounts/42/statuses'] = { ...J([pxPost('701', 9, 'Milchstraße über dem Watzmann')]), paged: true };
+  r['pixel.test/api/v1.1/stories/carousel'] = J({
+    self: { user: { id: '42', username: 'ich', avatar: px.avatar, is_author: true }, nodes: [] },
+    nodes: [
+      { id: 'pfs:51', user: { id: '51', username: 'lena', username_acct: 'lena', avatar: lena.avatar, local: true }, seen: false, url: 'https://pixel.test/stories/lena', nodes: [{ id: '901', pid: '51', type: 'photo', src: img('story1', 720, 1280), duration: 10, seen: false, created_at: ago(30) }, { id: '902', pid: '51', type: 'photo', src: img('story2', 720, 1280), duration: 10, seen: false, created_at: ago(20) }] },
+    ],
+  });
+  r['pixel.test/api/v1.1/stories/seen'] = J({});
+  r['pixel.test/api/v1.1/collections/self'] = J([{ id: 77, pid: '42', title: 'Nachthimmel 2026', description: 'Meine besten Sternenfotos', visibility: 'public', thumb: img('px701', 400, 400), url: 'https://pixel.test/c/77', updated_at: ago(60), published_at: ago(60), post_count: 1 }]);
+  r['pixel.test/api/v1.1/collections/view/77'] = J({ id: 77, pid: '42', title: 'Nachthimmel 2026', description: 'Meine besten Sternenfotos', visibility: 'public', thumb: img('px701', 400, 400), url: 'https://pixel.test/c/77', updated_at: ago(60), published_at: ago(60) });
+  r['pixel.test/api/v1.1/collections/items/77'] = J([pxPost('701', 9, 'Milchstraße über dem Watzmann')]);
   return r;
 }
 
@@ -673,6 +703,131 @@ await run('neu-014', { width: 1360, height: 900 }, 'light', async (page) => {
   await page.getByText('Neue Konten').waitFor();
   await shot(page, '25-mitteilungs-einstellungen');
 });
+
+const rssFeed = (id, url, title, folder, color = '#f97316') => ({ id, url, title, siteUrl: url, color, addedAt: ago(800), ...(folder ? { folder } : {}) });
+const v100Seed = {
+  'fs.accounts': {
+    state: { accounts: [...seed['fs.accounts'].state.accounts, { ...fediAcc('acc_px', 'pixelfed', 'pixel.test', 'ich@pixel.test', 'Ich auf Pixelfed', '#e1306c'), userId: '42' }] },
+    version: 1,
+  },
+  // Alter Speicherstand (Version 1 mit Ordnern) – wird zu RSS-Konten
+  'fs.rss': {
+    state: {
+      feeds: [
+        rssFeed('rss_1', 'https://blog.test/feed.xml', 'Sternwarte-Blog'),
+        rssFeed('rss_f', 'https://future.test/feed.xml', 'Zukunftsblog'),
+        rssFeed('rss_d', 'https://down.test/feed.xml', 'Kaputter Feed', 'Technik'),
+        ...Array.from({ length: 14 }, (_, i) => rssFeed(`rss_m${i + 1}`, `https://many${i + 1}.test/feed.xml`, `Feed Nr. ${i + 1}`, ['Sport', 'Wissenschaft', 'Regionales', 'Kultur', 'Wirtschaft', 'Reisen', 'Podcasts'][i % 7])),
+      ],
+      read: {},
+      saved: {},
+    },
+    version: 1,
+  },
+  'fs.columns': {
+    state: {
+      columns: [
+        { id: 'c1', kind: 'mix', mixId: 'all' },
+        { id: 'c2', kind: 'notifications' },
+        { id: 'c3', kind: 'feed', accountId: 'acc_b', feedId: 'home' },
+        { id: 'c4', kind: 'feed', accountId: 'acc_m', feedId: 'home' },
+        { id: 'c5', kind: 'feed', accountId: 'acc_px', feedId: 'home' },
+        { id: 'c6', kind: 'feed', accountId: 'acc_m', feedId: 'home', name: 'Letzte Spalte' },
+      ],
+      width: 'wide',
+    },
+    version: 1,
+  },
+  // Vor 45 Minuten entdeckt
+  'fs.rss-future': { 'rss_f|sofi': now - 45 * 60_000 },
+};
+
+await run('neu-100', { width: 1200, height: 860 }, 'light', async (page) => {
+  // Gemeinsamer Feed: vordatierter Artikel steht an der Stelle seiner Entdeckung, nicht ganz oben
+  await page.getByText('Gestern Abend die Milchstraße').first().waitFor();
+  const fut = page.locator('.post', { hasText: 'Vordatiert: Sonnenfinsternis-Vorschau' }).first();
+  await fut.waitFor();
+  await fut.getByText('vordatiert').first().waitFor({ state: 'attached' });
+  const order = await page.locator('.post').evaluateAll((els) => els.map((e) => e.textContent ?? ''));
+  const iFut = order.findIndex((t) => t.includes('Sonnenfinsternis-Vorschau'));
+  const iNew = order.findIndex((t) => t.includes('Gestern Abend die Milchstraße'));
+  const iOld = order.findIndex((t) => t.includes('Die Perseiden kommen'));
+  if (iFut < iNew || iFut > iOld) throw new Error(`Vordatierter RSS-Eintrag steht an falscher Stelle (${iNew}/${iFut}/${iOld})`);
+
+  // Pixelfed-Stories über dem Feed
+  await page.locator('.stories-bar .story-ring').nth(1).waitFor();
+  await shot(page, '30-stories-leiste');
+  await page.getByRole('button', { name: 'Story von @lena@pixel.test' }).click();
+  await page.locator('.story-viewer .story-progress').waitFor();
+  await page.waitForTimeout(300);
+  await shot(page, '31-story-ansehen');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await page.locator('.story-viewer').waitFor({ state: 'detached' });
+
+  // Nicht erreichbarer Feed: Meldung lässt sich ausblenden
+  const err = page.locator('.source-error', { hasText: 'Kaputter Feed' }).first();
+  await err.waitFor();
+  await err.getByRole('button', { name: 'Ausblenden' }).click();
+  await err.waitFor({ state: 'detached' });
+
+  // RSS steht nicht mehr in der Navigation, dafür RSS-Konten bei den Konten
+  if (await page.locator('.leftnav .navlink', { hasText: /^RSS-Feeds$/ }).count()) throw new Error('RSS-Feeds steht noch in der Seitenleiste');
+  for (const n of ['RSS-Feeds', 'Sport', 'Technik', 'Podcasts']) await page.locator(`.nav-accounts a[href^="/rss-account/"]`, { hasText: n }).first().waitFor();
+  await shot(page, '32-rss-konten-seitenleiste');
+
+  // Neues RSS-Konto anlegen und benennen
+  await go(page, '/accounts/add?network=rss');
+  await page.getByLabel('Name des Kontos').fill('Nachrichten');
+  await page.getByRole('button', { name: 'Konto anlegen' }).click();
+  await page.getByText('Feed abonnieren').first().waitFor();
+  await page.getByLabel('Adresse eines Feeds oder einer Webseite').fill('news.test');
+  await page.getByRole('button', { name: 'Feed suchen' }).click();
+  await page.getByText('Neue Mondmission gestartet').first().waitFor();
+  await shot(page, '33-rss-konto-nachrichten');
+  await go(page, '/accounts');
+  await page.getByText('RSS-Konten').first().waitFor();
+  await page.getByText('Nachrichten').first().waitFor();
+  await shot(page, '34-konten-mit-rss');
+
+  // Viele RSS-Konten: Reiter sind seitlich erreichbar, Abo-Liste bis zum Ende scrollbar
+  await go(page, '/rss');
+  const tabs = page.locator('.page-header .tabs');
+  await tabs.waitFor();
+  const last = page.getByRole('tab', { name: /Abos/ });
+  await page.locator('.page-header .hscroll-btn.right').click();
+  await page.waitForTimeout(600);
+  await last.click();
+  await page.getByText('Feed Nr. 14').first().scrollIntoViewIfNeeded();
+  await page.getByText('Feed Nr. 14').first().click({ trial: true });
+  await shot(page, '35-rss-viele-abos');
+
+  // Spaltenansicht: Spalten jenseits des Fensters per Pfeil erreichbar
+  await go(page, '/columns');
+  await page.locator('.column').nth(5).waitFor({ state: 'attached' });
+  const sc = page.locator('.columns-scroller');
+  const x0 = await sc.evaluate((e) => e.scrollLeft);
+  await page.locator('.columns-nav.right').click();
+  await page.waitForFunction((x) => document.querySelector('.columns-scroller').scrollLeft > x, x0);
+  // Mausrad über dem Spaltenkopf scrollt seitwärts
+  const headBox = await page.locator('.column-head').first().boundingBox();
+  const scBox = await sc.boundingBox();
+  await page.mouse.move(scBox.x + scBox.width / 2, headBox.y + headBox.height / 2);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(600);
+  const atEnd = await sc.evaluate((e) => e.scrollLeft + e.clientWidth >= e.scrollWidth - 2);
+  if (!atEnd) throw new Error('Letzte Spalte ist nicht erreichbar');
+  await page.locator('.column').nth(5).click({ trial: true, position: { x: 20, y: 20 } });
+  await shot(page, '36-spalten-ende');
+
+  // Pixelfed-Sammlungen im Profil und als eigene Seite
+  await go(page, '/profile/acc_px/42');
+  await page.getByRole('tab', { name: 'Sammlungen' }).click();
+  await page.getByText('Nachthimmel 2026').first().click();
+  await page.getByText('Meine besten Sternenfotos').first().waitFor();
+  await page.locator('.pf-grid-item img').first().waitFor();
+  await shot(page, '37-pixelfed-sammlung');
+}, v100Seed);
 
 await run('dunkel-schmal', { width: 900, height: 1000 }, 'dark', async (page) => {
   await page.getByText('Gestern Abend die Milchstraße').first().waitFor();

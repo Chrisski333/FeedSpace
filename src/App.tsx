@@ -16,7 +16,7 @@ import { NotificationsPage } from './pages/Notifications';
 import { ExplorePage, SearchPage } from './pages/Search';
 import { ConversationPage, MessagesPage } from './pages/Messages';
 import { BookmarksPage, ListPage, ListsPage } from './pages/Lists';
-import { ArticlePage, RssFeedPage, RssPage } from './pages/Rss';
+import { ArticlePage, RssFeedPage, RssAccountPage, RssPage } from './pages/Rss';
 import { AccountsPage, AddAccountPage, MiAuthCallbackPage, OAuthCallbackPage } from './pages/Accounts';
 import { SettingsPage } from './pages/Settings';
 import { AboutPage, ModerationPage, NotFoundPage, SharePage } from './pages/Misc';
@@ -24,6 +24,7 @@ import { LivePage } from './pages/Live';
 import { ColumnsPage } from './pages/Columns';
 import { CollectionPage } from './pages/Collections';
 import { StarterPackPage } from './pages/StarterPacks';
+import { PixelfedCollectionPage } from './pages/Pixelfed';
 import { NotificationRequestsPage, ScheduledPostsPage } from './pages/MastodonTools';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ReportsPage } from './pages/Reports';
@@ -178,6 +179,7 @@ export function App() {
             <Route path="/notification-requests/:accountId" element={<NotificationRequestsPage />} />
             <Route path="/mix/:mixId" element={<HomePage />} />
             <Route path="/home/:accountId" element={<HomePage />} />
+            <Route path="/home-rss/:rssAccountId" element={<HomePage />} />
             <Route path="/feed/:accountId/:feedId" element={<AccountFeedPage />} />
             <Route path="/feeds" element={<FeedsPage />} />
             <Route path="/feeds/new" element={<MixEditorPage />} />
@@ -199,6 +201,8 @@ export function App() {
             <Route path="/lists/:accountId/:listId" element={<ListPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/rss" element={<RssPage />} />
+            <Route path="/rss-account/:rssAccountId" element={<RssAccountPage />} />
+            <Route path="/pixelfed-collection/:accountId/:id" element={<PixelfedCollectionPage />} />
             <Route path="/rss/:feedId" element={<RssFeedPage />} />
             <Route path="/article/:key" element={<ArticlePage />} />
             <Route path="/accounts" element={<AccountsPage />} />

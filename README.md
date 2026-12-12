@@ -18,7 +18,7 @@ FeedSpace ist ein eigenständiges Programm – kein Browser, kein Server nötig.
 | | `FeedSpace-…-linux-x86_64.rpm` | Fedora: `sudo dnf install ./FeedSpace-…rpm` · openSUSE: `sudo zypper install ./FeedSpace-…rpm` |
 | | `FeedSpace-…-linux-x64.pkg.tar.xz` | Arch Linux, CachyOS, Manjaro, EndeavourOS: `sudo pacman -U FeedSpace-…pkg.tar.xz` |
 
-Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-Apps bauen“). Jeder Stand auf `main` erscheint als Release `v0.1.<Build-Nummer>`; daraus holt sich FeedSpace auch seine automatischen Updates. Aufbewahrt werden nur die aktuelle Version und die unmittelbare Vorversion – ältere Releases und Builds löscht der Workflow automatisch.
+Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-Apps bauen“). Jeder Stand auf `main` erscheint als Release `v<Version>` (Version aus `package.json`, danach fortlaufend 1.0.1, 1.0.2 …); daraus holt sich FeedSpace auch seine automatischen Updates. Aufbewahrt werden nur die aktuelle Version und die unmittelbare Vorversion – ältere Releases und Builds löscht der Workflow automatisch.
 
 > Die Builds sind nicht mit einem kostenpflichtigen Zertifikat signiert (macOS: Ad-hoc-Signatur). Deshalb warnt das System beim ersten Start:
 > - **Windows:** „Der Computer wurde durch Windows geschützt“ → *Weitere Informationen → Trotzdem ausführen*.
@@ -68,7 +68,7 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 - **Startseite neu laden**: Ein erneuter Klick auf „Startseite“ (oder die Taste „.“) lädt neue Beiträge und springt nach oben.
 - **Antworten mit Kontext**: Über einer Antwort steht – mit einer Linie verbunden – der Beitrag, auf den sie sich bezieht, bei längeren Threads auch der Anfang mit „Thread ansehen“. Threads, die eine Person fortsetzt, sind nummeriert („2/5“). Beiträge, die so schon als Kontext erscheinen, werden nicht noch einmal einzeln gezeigt.
 - **Inhaltswarnungen** (Mastodon) und **Labels** (Bluesky) mit verschleierten Medien, Mastodon-Filter (ausblenden/warnen), Custom-Emojis, Umfragen mit Abstimmung.
-- Profile mit Banner, Feldern (inkl. verifizierter Links), Follower-Listen, Folgen/Entfolgen, Folgeanfragen, Stummschalten, Blockieren, Benachrichtigung bei neuen Beiträgen, Listen verwalten, **Profil bearbeiten**. Pixelfed-Profile als **Fotoraster**.
+- Profile mit Banner, Feldern (inkl. verifizierter Links), Follower-Listen, Folgen/Entfolgen, Folgeanfragen, Stummschalten, Blockieren, Benachrichtigung bei neuen Beiträgen, Listen verwalten, **Profil bearbeiten**. Pixelfed-Profile als **Fotoraster**. Pixelfed-**Stories** (ansehen, beantworten, eigene veröffentlichen und löschen) über dem Feed und Pixelfed-**Sammlungen** (ansehen, anlegen, bearbeiten, Beiträge hinzufügen und entfernen).
 - **Moderation & Filter** je Konto: stummgeschaltete und blockierte Konten und Server, abonnierte Moderationslisten, **Mastodon-Filter** anlegen und bearbeiten, **stummgeschaltete Wörter** und **Labeler-Abos** bei Bluesky (inkl. Einstellung je Label) – sie werden auch in FeedSpace angewendet.
 - **Mitteilungen** aller Konten in einer Liste (gruppiert wie bei Bluesky), Filter „Erwähnungen“, Ungelesen-Zähler.
 - **Direktnachrichten**: Bluesky-Chats, Fediverse-Unterhaltungen, Misskey-Chats und private Nachrichten bei Lemmy/PieFed (PeerTube und Spark kennen keine Direktnachrichten).
@@ -88,13 +88,16 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 - Autovervollständigung für @Erwähnungen (und #Hashtags auf Mastodon-Servern), Emoji-Auswahl inkl. Server-Emojis, Entwürfe werden gesichert.
 
 ### RSS
+- **RSS-Konten**: RSS-Feeds werden wie andere Konten hinzugefügt („Konto hinzufügen → RSS-Konto“), frei benannt, sortiert und entfernt. Mehrere Konten halten Ordnung – etwa eines für Nachrichten und eines für Sport; jedes erscheint als eigener Reiter, als Spalte und in kombinierten Feeds.
+- **Vordatierte Einträge** (Datum in der Zukunft) stehen dort im Feed, wo FeedSpace sie entdeckt hat, und rutschen erst an ihre Datumsstelle, wenn das Datum erreicht ist – sie drängeln sich also nicht dauerhaft nach oben.
+- Hinweise auf nicht erreichbare Feeds lassen sich **ausblenden** (bis zum nächsten Programmstart).
 - Feeds aus beliebigen Webseiten per **Autodiscovery**; bekannte Quellen wie YouTube-Kanäle, Reddit, GitHub-Releases, Bluesky- und Mastodon-Profile.
 - RSS 0.9x/1.0/2.0, Atom, **JSON Feed**, Podcasts (Enclosures, iTunes), Media RSS.
-- **Reader-Ansicht**, gelesen/ungelesen, Merken, Ordner, **OPML-Import/-Export**, Artikel in einem Beitrag teilen.
+- **Reader-Ansicht**, gelesen/ungelesen, Merken, **OPML-Import/-Export** (Ordner werden zu RSS-Konten), Artikel in einem Beitrag teilen.
 
 ### Desktop
 - **Automatische Updates**: Die App sucht beim Start und alle 6 Stunden nach einer neuen Version. Unter Windows und Linux (AppImage) wird sie heruntergeladen, geprüft und beim Neustart installiert; unter macOS öffnet „Herunterladen“ die neue .dmg (ohne kostenpflichtige Apple-Signatur kann sich die App dort nicht selbst ersetzen). Quelle sind die GitHub-Releases dieses Repositorys – dafür muss es öffentlich sein.
-- **Spaltenansicht** („Spalten“ in der Seitenleiste): beliebig viele Feeds, kombinierte Feeds und Mitteilungen nebeneinander, jede Spalte scrollt für sich; Spalten verschieben, entfernen, Breite wählen.
+- **Spaltenansicht** („Spalten“ in der Seitenleiste): beliebig viele Feeds, kombinierte Feeds und Mitteilungen nebeneinander, jede Spalte scrollt für sich; Spalten verschieben, entfernen, Breite wählen. Spalten außerhalb des Fensters erreicht man über die Pfeile am Rand, die Bildlaufleiste, das Mausrad über den Spaltenköpfen (oder mit Umschalttaste) und Alt+←/→.
 - Eigenes Programmfenster, das sich Größe und Position merkt; nur eine Instanz gleichzeitig.
 - Deutsche **Menüleiste** (Datei, Bearbeiten, Gehe zu, Ansicht, Fenster, Hilfe) mit Tastenkürzeln: `Strg/⌘+N` neuer Beitrag, `Strg/⌘+1…9` Bereiche, `Strg/⌘+F` Suche, `F5` aktualisieren, `Strg/⌘+,` Einstellungen.
 - **Kontextmenü** mit Rechtschreibprüfung (Deutsch/Englisch), Links im Browser öffnen, Bilder und Videos speichern.

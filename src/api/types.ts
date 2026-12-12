@@ -99,7 +99,18 @@ export interface RssFeed {
   icon?: string;
   color: string;
   addedAt: string;
+  /** veraltet: frühere Ordner, werden beim Update in RSS-Konten umgewandelt */
   folder?: string;
+  /** RSS-Konto, zu dem der Feed gehört */
+  accountId?: string;
+}
+
+/** Selbst benanntes „Konto“, in dem RSS-Feeds gesammelt werden (z. B. Nachrichten, Sport) */
+export interface RssAccount {
+  id: string;
+  name: string;
+  color: string;
+  addedAt: string;
 }
 
 export interface UAuthor {
@@ -632,4 +643,43 @@ export interface UNotificationPolicy {
   privateMentions: NotificationPolicyValue;
   limitedAccounts: NotificationPolicyValue;
   pendingRequests?: number;
+}
+
+// ---------------- Pixelfed: Stories und Sammlungen ----------------
+
+export interface UStoryItem {
+  id: string;
+  type: 'photo' | 'video';
+  src: string;
+  /** Anzeigedauer in Sekunden */
+  duration: number;
+  seen: boolean;
+  createdAt: string;
+}
+
+export interface UStoryGroup {
+  /** Konto-ID der Person auf dem Server */
+  id: string;
+  sourceId: string;
+  handle: string;
+  avatar?: string;
+  isSelf: boolean;
+  seen: boolean;
+  url?: string;
+  items: UStoryItem[];
+}
+
+export interface UPixelfedCollection {
+  id: string;
+  sourceId: string;
+  /** Konto-ID der Besitzerin */
+  ownerId: string;
+  title: string;
+  description?: string;
+  visibility: 'public' | 'private' | 'draft';
+  thumb?: string;
+  url?: string;
+  updatedAt?: string;
+  published: boolean;
+  postCount?: number;
 }

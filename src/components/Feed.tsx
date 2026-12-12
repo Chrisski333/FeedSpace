@@ -1,3 +1,4 @@
+import { useDismissedErrors } from '../state/ui';
 import { isPostFromMutedDomain } from '../lib/domains';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Page, UPost } from '../api/types';
@@ -5,7 +6,7 @@ import { MergedFeed, type MergeSource } from '../api/merge';
 import { getClient } from '../api/registry';
 import { getRssPage, invalidateRss } from '../api/rss';
 import { useAccounts } from '../state/accounts';
-import { useRss } from '../state/rss';
+import { feedsOf, useRss } from '../state/rss';
 import { useSettings } from '../state/settings';
 import type { Mix, SourceRef } from '../state/mixes';
 import { sourceKey } from '../state/mixes';
@@ -40,6 +41,11 @@ export function resolveMixSources(mix: Mix, accountIds: string[], rssIds: string
   mix.sources.forEach((s) => {
     if (s.type === 'account' && !accountIds.includes(s.accountId)) return;
     if (s.type === 'rss' && !rssIds.includes(s.feedId)) return;
+    if (s.type === 'rssAccount') {
+      const { feeds, accounts } = useRss.getState();
+      feedsOf(feeds, accounts, s.rssAccountId).forEach((f) => rssIds.includes(f.id) && add({ type: 'rss', feedId: f.id }));
+      return;
+    }
     add(s);
   });
   return out;
@@ -47,6 +53,7 @@ export function resolveMixSources(mix: Mix, accountIds: string[], rssIds: string
 
 /** server: Filter, die der Server schon beim Abruf anwenden kann (Mastodon 5.0, Startseite) */
 export function toMergeSource(ref: SourceRef, server?: ServerFeedFilter): MergeSource {
+  if (ref.type === 'rssAccount') throw new Error('RSS-Konten werden vorher in einzelne Feeds aufgelöst.');
   if (ref.type === 'rss') {
     return {
       key: sourceKey(ref),
@@ -284,6 +291,8 @@ export function FeedView({
   const rootRef = useRef<HTMLDivElement>(null);
   const showParents = useSettings((s) => s.showReplyParents);
   const mutedDomains = useSettings((s) => s.mutedDomains);
+  const dismissedErrors = useDismissedErrors((s) => s.keys);
+  const dismissError = useDismissedErrors((s) => s.dismiss);
   const visible = useMemo(() => {
     const shown = mutedDomains.length ? posts.filter((p) => !isPostFromMutedDomain(p, mutedDomains)) : posts;
     return showParents ? hideShownAsContext(shown) : shown;
@@ -338,14 +347,21 @@ export function FeedView({
           </button>
         </div>
       )}
-      {errors.map((e) => (
-        <div key={e.key} className="error-box">
-          <Icon name="warning" size={20} />
-          <div className="grow">
-            <strong>{sourceName(e.key)}:</strong> {e.error}
+      {errors
+        .filter((e) => !dismissedErrors[e.key])
+        .map((e) => (
+          <div key={e.key} className="error-box source-error">
+            <Icon name="warning" size={20} />
+            <div className="grow">
+              <strong>{sourceName(e.key)}:</strong> {e.error}
+              <div className="source-error-actions">
+                <button className="btn sm ghost" onClick={() => dismissError(e.key)} title="Bis zum nächsten Start von FeedSpace nicht mehr anzeigen">
+                  <Icon name="eye-off" size={14} /> Ausblenden
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
       {visible.map((p, i) => (
         <div key={`${p.key}|${p.repostedBy?.id ?? ''}|${i}`} data-sort={p.sortAt} data-id={p.id} className="feed-item">
           {i === read.dividerIndex && (
