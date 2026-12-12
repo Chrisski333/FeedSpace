@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { effectiveSortAt } from '../lib/futureItems';
+import { effectiveSortAt, isFutureDated } from '../lib/futureItems';
 import type { Page, RssFeed, UMedia, UPost } from './types';
 import { fetchCrossOrigin, hostOf } from '../lib/http';
 import { htmlToText, sanitizeHtml } from '../lib/html';
@@ -48,12 +48,19 @@ function children(el: Element, name: string, ns?: string): Element[] {
   return Array.from(el.children).filter((c) => c.localName === name && (!ns || c.namespaceURI === ns));
 }
 
-function toIso(s: string | undefined): string | undefined {
+const GERMAN_MONTHS: Record<string, string> = { mär: 'Mar', mrz: 'Mar', mai: 'May', okt: 'Oct', dez: 'Dec' };
+
+export function toIso(s: string | undefined): string | undefined {
   if (!s) return undefined;
   const t = Date.parse(s);
   if (!Number.isNaN(t)) return new Date(t).toISOString();
-  // RFC-822-Varianten mit deutschen/seltsamen Zeitzonen
-  const cleaned = s.replace(/\b(MESZ|CEST)\b/, '+0200').replace(/\b(MEZ|CET)\b/, '+0100');
+  // RFC-822-Varianten mit deutschen Monats-/Tagesnamen und Zeitzonen
+  const cleaned = s
+    .replace(/\b(MESZ|CEST)\b/, '+0200')
+    .replace(/\b(MEZ|CET)\b/, '+0100')
+    .replace(/^\s*(Mo|Di|Mi|Do|Fr|Sa|So)[a-z]*\.?,\s*/i, '')
+    .replace(/\b(Mär|Mrz|Mai|Okt|Dez)[a-z]*\.?/gi, (m) => GERMAN_MONTHS[m.slice(0, 3).toLowerCase()] ?? m)
+    .replace(/\b(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\b/, (_, d, mo, y) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
   const t2 = Date.parse(cleaned);
   return Number.isNaN(t2) ? undefined : new Date(t2).toISOString();
 }
@@ -390,8 +397,15 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
     if (m) media = [{ type: 'image', url: m[1].replace(/&amp;/g, '&') }];
   }
   const ytMedia = media.find((m) => m.mime === 'text/html' && detectEmbed(m.url));
-  const createdAt = item.published ?? item.updated ?? new Date(0).toISOString();
   const key = `${feed.id}|${item.guid}`;
+  const claimed = item.published ?? item.updated;
+  // Datumsgedächtnis: vordatierte, nachträglich verschobene und undatierte Einträge
+  const sortAt = effectiveSortAt(key, claimed);
+  const future = isFutureDated(claimed);
+  // Hat der Feed das Datum später neu gesetzt, zählt das ursprüngliche Datum; das neue gilt als Bearbeitung
+  const moved = !!claimed && !future && Date.parse(sortAt) < Date.parse(claimed) - 60_000;
+  const createdAt = !claimed || moved ? sortAt : claimed;
+  const editedAt = moved ? claimed : item.updated && item.published && item.updated !== item.published && !isFutureDated(item.updated) ? item.updated : undefined;
   return {
     key,
     sourceId: feed.id,
@@ -407,9 +421,8 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
       url: parsed.siteUrl ?? feed.siteUrl,
     },
     createdAt,
-    // Vordatierte Einträge bleiben bis zu ihrem Datum dort, wo sie zuerst auftauchten
-    sortAt: effectiveSortAt(key, createdAt),
-    editedAt: item.updated && item.published && item.updated !== item.published ? item.updated : undefined,
+    sortAt,
+    editedAt,
     title: item.title || undefined,
     content: { html, text },
     media: ytMedia ? [] : media,

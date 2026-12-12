@@ -4,7 +4,7 @@ import { Icon } from '../icons/Icon';
 import { useAccounts } from '../state/accounts';
 import { feedsOf, useRss } from '../state/rss';
 import { ALL_MIX_ID, useMixes } from '../state/mixes';
-import { useColumns, type ColumnDef, type ColumnWidth, type NewColumn } from '../state/columns';
+import { COLUMN_MAX_W, COLUMN_MIN_W, useColumns, type ColumnDef, type ColumnWidth, type NewColumn } from '../state/columns';
 import { useSettings } from '../state/settings';
 import { FeedView, resolveMixSources, toMergeSource } from '../components/Feed';
 import { Avatar, Modal, RssAvatar, useMenu } from '../components/ui';
@@ -29,7 +29,7 @@ export function ColumnsPage() {
     if (accounts.length) ensureDefaults(accounts.map((a) => a.id));
   }, [accounts, ensureDefaults]);
 
-  const scroller = useHorizontalScroll(columns.length + width);
+  const scroller = useHorizontalScroll(columns.length + width + columns.map((c) => c.width ?? '').join());
 
   return (
     <div className="columns-page" style={{ ['--col-w' as string]: `${WIDTHS[width]}px` }}>
@@ -55,7 +55,7 @@ export function ColumnsPage() {
             className="btn sm ghost mt"
             onClick={(e) =>
               menu.open(e, [
-                { header: true, label: 'Spaltenbreite' },
+                { header: true, label: 'Breite aller Spalten' },
                 ...(['narrow', 'normal', 'wide'] as ColumnWidth[]).map((w) => ({
                   icon: width === w ? 'check' : undefined,
                   label: w === 'narrow' ? 'Schmal' : w === 'normal' ? 'Normal' : 'Breit',
@@ -146,13 +146,68 @@ function useColumnTitle(col: ColumnDef): { title: string; sub?: string; icon?: s
   };
 }
 
+const PRESETS: { label: string; w: number | undefined }[] = [
+  { label: 'Allgemeine Breite', w: undefined },
+  { label: 'Schmal', w: WIDTHS.narrow },
+  { label: 'Normal', w: WIDTHS.normal },
+  { label: 'Breit', w: WIDTHS.wide },
+  { label: 'Sehr breit', w: 720 },
+];
+
+/** Ziehgriff am rechten Spaltenrand: Maus/Touch ziehen, Pfeiltasten, Doppelklick = zurücksetzen */
+function ResizeHandle({ col, title }: { col: ColumnDef; title: string }) {
+  const setColumnWidth = useColumns((s) => s.setColumnWidth);
+  const [dragging, setDragging] = useState(false);
+  const current = (el: HTMLElement) => el.parentElement?.getBoundingClientRect().width ?? WIDTHS.normal;
+  return (
+    <div
+      className={`column-resize${dragging ? ' active' : ''}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Breite der Spalte „${title}“ ändern`}
+      aria-valuemin={COLUMN_MIN_W}
+      aria-valuemax={COLUMN_MAX_W}
+      aria-valuenow={col.width}
+      tabIndex={0}
+      title="Ziehen, um die Breite zu ändern · Doppelklick: allgemeine Breite"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        const startX = e.clientX;
+        const startW = current(el);
+        setDragging(true);
+        const onMove = (ev: PointerEvent) => setColumnWidth(col.id, startW + ev.clientX - startX);
+        const onUp = () => {
+          setDragging(false);
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointercancel', onUp);
+        };
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
+      }}
+      onDoubleClick={() => setColumnWidth(col.id, undefined)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        e.stopPropagation();
+        setColumnWidth(col.id, current(e.currentTarget) + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 100 : 20));
+      }}
+    />
+  );
+}
+
 function Column({ col, first, last }: { col: ColumnDef; first: boolean; last: boolean }) {
-  const { remove, move } = useColumns();
+  const { remove, move, setColumnWidth } = useColumns();
   const head = useColumnTitle(col);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [nonce, setNonce] = useState(0);
+  const menu = useMenu();
   return (
-    <section className="column" aria-label={head.title}>
+    <section className="column" aria-label={head.title} style={col.width ? { width: col.width } : undefined}>
       <header className="column-head">
         <button className="column-title" onClick={() => scrollToTop(bodyRef.current?.firstElementChild ?? null, true)} title="Nach oben">
           {head.avatar !== undefined || head.network ? (
@@ -170,6 +225,23 @@ function Column({ col, first, last }: { col: ColumnDef; first: boolean; last: bo
         <button className="icon-btn sm" onClick={() => setNonce((n) => n + 1)} aria-label="Neu laden" title="Neu laden">
           <Icon name="refresh" size={16} />
         </button>
+        <button
+          className="icon-btn sm"
+          aria-label="Spaltenbreite"
+          title="Spaltenbreite"
+          onClick={(e) =>
+            menu.open(e, [
+              { header: true, label: 'Breite dieser Spalte' },
+              ...PRESETS.map((p) => ({
+                icon: col.width === p.w ? 'check' : undefined,
+                label: p.label,
+                onClick: () => setColumnWidth(col.id, p.w),
+              })),
+            ])
+          }
+        >
+          <Icon name="sliders" size={16} />
+        </button>
         <button className="icon-btn sm" disabled={first} onClick={() => move(col.id, -1)} aria-label="Nach links">
           <Icon name="chevron-left" size={16} />
         </button>
@@ -183,6 +255,8 @@ function Column({ col, first, last }: { col: ColumnDef; first: boolean; last: bo
       <div className="column-body" ref={bodyRef} data-scroll-root>
         <ColumnContent key={nonce} col={col} />
       </div>
+      <ResizeHandle col={col} title={head.title} />
+      {menu.node}
     </section>
   );
 }

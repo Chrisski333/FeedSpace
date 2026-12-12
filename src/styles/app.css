@@ -1735,7 +1735,8 @@ img {
   font-size: 0.85rem;
   color: var(--muted);
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   align-items: center;
 }
 
@@ -3272,6 +3273,7 @@ img {
   border-radius: 12px 0 0 12px;
 }
 .column {
+  position: relative;
   flex: none;
   width: var(--col-w, 400px);
   display: flex;
@@ -3323,7 +3325,9 @@ img {
 .column-body {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   --header-h: 0px;
@@ -3788,4 +3792,40 @@ img {
 .pf-grid-item:hover .pf-remove,
 .photo-grid .pf-remove:focus-visible {
   opacity: 1;
+}
+
+/* Spaltenbreite per Ziehgriff */
+.column-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 4;
+  touch-action: none;
+  outline: none;
+}
+.column-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.column-resize:hover::after,
+.column-resize:focus-visible::after,
+.column-resize.active::after {
+  background: var(--brand);
+}
+@media (max-width: 640px) {
+  .column-resize {
+    display: none;
+  }
+  .column[style] {
+    width: 100vw !important;
+  }
 }

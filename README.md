@@ -90,6 +90,7 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 ### RSS
 - **RSS-Konten**: RSS-Feeds werden wie andere Konten hinzugefügt („Konto hinzufügen → RSS-Konto“), frei benannt, sortiert und entfernt. Mehrere Konten halten Ordnung – etwa eines für Nachrichten und eines für Sport; jedes erscheint als eigener Reiter, als Spalte und in kombinierten Feeds.
 - **Vordatierte Einträge** (Datum in der Zukunft) stehen dort im Feed, wo FeedSpace sie entdeckt hat, und rutschen erst an ihre Datumsstelle, wenn das Datum erreicht ist – sie drängeln sich also nicht dauerhaft nach oben.
+- **Falsch datierte Einträge**: Setzt ein Feed das Datum eines bekannten Eintrags später neu (etwa bei jeder Überarbeitung oder auf den Abrufzeitpunkt), bleibt der Eintrag an seiner ursprünglichen Stelle; das neue Datum erscheint als „bearbeitet“. Einträge ohne Datum stehen dort, wo sie entdeckt wurden. Deutsche Datumsangaben („Sa, 12 Dez 2026 … MEZ“) werden erkannt.
 - Hinweise auf nicht erreichbare Feeds lassen sich **ausblenden** (bis zum nächsten Programmstart).
 - Feeds aus beliebigen Webseiten per **Autodiscovery**; bekannte Quellen wie YouTube-Kanäle, Reddit, GitHub-Releases, Bluesky- und Mastodon-Profile.
 - RSS 0.9x/1.0/2.0, Atom, **JSON Feed**, Podcasts (Enclosures, iTunes), Media RSS.
@@ -97,7 +98,7 @@ Die Installer werden automatisch von GitHub Actions gebaut (Workflow „Desktop-
 
 ### Desktop
 - **Automatische Updates**: Die App sucht beim Start und alle 6 Stunden nach einer neuen Version. Unter Windows und Linux (AppImage) wird sie heruntergeladen, geprüft und beim Neustart installiert; unter macOS öffnet „Herunterladen“ die neue .dmg (ohne kostenpflichtige Apple-Signatur kann sich die App dort nicht selbst ersetzen). Quelle sind die GitHub-Releases dieses Repositorys – dafür muss es öffentlich sein.
-- **Spaltenansicht** („Spalten“ in der Seitenleiste): beliebig viele Feeds, kombinierte Feeds und Mitteilungen nebeneinander, jede Spalte scrollt für sich; Spalten verschieben, entfernen, Breite wählen. Spalten außerhalb des Fensters erreicht man über die Pfeile am Rand, die Bildlaufleiste, das Mausrad über den Spaltenköpfen (oder mit Umschalttaste) und Alt+←/→.
+- **Spaltenansicht** („Spalten“ in der Seitenleiste): beliebig viele Feeds, kombinierte Feeds und Mitteilungen nebeneinander, jede Spalte scrollt für sich; Spalten verschieben, entfernen; jede Spalte kann eigene Breite haben (Ziehgriff am rechten Rand, Pfeiltasten oder Menü im Spaltenkopf; Doppelklick auf den Griff stellt die allgemeine Breite wieder her). Spalten außerhalb des Fensters erreicht man über die Pfeile am Rand, die Bildlaufleiste, das Mausrad über den Spaltenköpfen (oder mit Umschalttaste) und Alt+←/→.
 - Eigenes Programmfenster, das sich Größe und Position merkt; nur eine Instanz gleichzeitig.
 - Deutsche **Menüleiste** (Datei, Bearbeiten, Gehe zu, Ansicht, Fenster, Hilfe) mit Tastenkürzeln: `Strg/⌘+N` neuer Beitrag, `Strg/⌘+1…9` Bereiche, `Strg/⌘+F` Suche, `F5` aktualisieren, `Strg/⌘+,` Einstellungen.
 - **Kontextmenü** mit Rechtschreibprüfung (Deutsch/Englisch), Links im Browser öffnen, Bilder und Videos speichern.

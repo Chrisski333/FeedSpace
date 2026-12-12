@@ -820,6 +820,26 @@ await run('neu-100', { width: 1200, height: 860 }, 'light', async (page) => {
   await page.locator('.column').nth(5).click({ trial: true, position: { x: 20, y: 20 } });
   await shot(page, '36-spalten-ende');
 
+  // Spalten unterschiedlich breit: Ziehgriff und Menü
+  await sc.evaluate((e) => (e.scrollLeft = 0));
+  await page.waitForTimeout(300);
+  const col0 = page.locator('.column').first();
+  const w0 = (await col0.boundingBox()).width;
+  const grip = (await col0.locator('.column-resize').boundingBox());
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 - 180, grip.y + 200, { steps: 6 });
+  await page.mouse.up();
+  const w1 = (await col0.boundingBox()).width;
+  if (Math.abs(w0 - 180 - w1) > 4) throw new Error(`Spaltenbreite per Ziehen nicht geändert (${w0} → ${w1})`);
+  await page.locator('.column').nth(1).getByRole('button', { name: 'Spaltenbreite' }).click();
+  await page.getByRole('menuitem', { name: 'Schmal' }).click();
+  if (Math.round((await page.locator('.column').nth(1).boundingBox()).width) !== 320) throw new Error('Spaltenbreite per Menü nicht geändert');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fs.columns')).state.columns.slice(0, 2).map((c) => c.width));
+  if (!saved[0] || saved[1] !== 320) throw new Error('Spaltenbreiten nicht gespeichert: ' + JSON.stringify(saved));
+  await page.waitForTimeout(300);
+  await shot(page, '36b-spalten-breiten');
+
   // Pixelfed-Sammlungen im Profil und als eigene Seite
   await go(page, '/profile/acc_px/42');
   await page.getByRole('tab', { name: 'Sammlungen' }).click();
