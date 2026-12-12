@@ -6,7 +6,7 @@ import { MergedFeed, type MergeSource } from '../api/merge';
 import { getClient } from '../api/registry';
 import { getRssPage, invalidateRss } from '../api/rss';
 import { useAccounts } from '../state/accounts';
-import { feedsOf, useRss } from '../state/rss';
+import { feedsOf, isRssRead, useRss } from '../state/rss';
 import { useSettings } from '../state/settings';
 import type { Mix, SourceRef } from '../state/mixes';
 import { sourceKey } from '../state/mixes';
@@ -90,7 +90,7 @@ export function useFeedEngine(sourceList: MergeSource[], signature: string, filt
     if (f.showReposts === false && p.repostedBy) return false;
     if (f.showReplies === false && p.isReply) return false;
     if (f.mediaOnly && !p.media.length && !p.card?.embedUrl) return false;
-    if (f.hideReadRss && p.protocol === 'rss' && useRss.getState().read[p.key]) return false;
+    if (f.hideReadRss && p.protocol === 'rss' && isRssRead(useRss.getState().read, p)) return false;
     if (isPostFromMutedDomain(p)) return false;
     return true;
   }, []);

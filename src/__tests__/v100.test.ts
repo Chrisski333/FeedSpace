@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MastodonClient } from '../api/mastodon';
 import type { Account, RssAccount, RssFeed } from '../api/types';
-import { effectiveSortAt, flushFutureItems, hashKey, isFutureDated, resetFutureItems } from '../lib/futureItems';
+import { effectiveSortAt, fingerprint, flushFutureItems, hashKey, isFutureDated, isSignificantChange, resetFutureItems, rssPosition } from '../lib/futureItems';
+import { isRssRead } from '../state/rss';
 import { toIso } from '../api/rss';
 import { feedsOf, migrateRss } from '../state/rss';
 
@@ -164,3 +165,76 @@ describe('Pixelfed: Stories und Sammlungen', () => {
     await expect(new MastodonClient(pf).createPixelfedCollection({ title: 'x', visibility: 'public' })).rejects.toThrow(/nur auf seiner Website/);
   });
 });
+
+const ARTICLE =
+  'Der Stadtrat hat am Dienstagabend nach langer Debatte den Haushalt für das kommende Jahr beschlossen. ' +
+  'Vorgesehen sind höhere Ausgaben für Schulen, Radwege und den öffentlichen Nahverkehr. Die Opposition kritisierte, ' +
+  'dass die Rücklagen dafür weitgehend aufgebraucht würden und kündigte an, mehrere Posten erneut prüfen zu lassen. ' +
+  'Der Oberbürgermeister verteidigte die Pläne als notwendige Investition in die Zukunft der Stadt. Insgesamt umfasst ' +
+  'der Haushalt rund 850 Millionen Euro, etwa fünf Prozent mehr als im laufenden Jahr. Ein Großteil der Mehrausgaben ' +
+  'entfällt auf die Sanierung von Schulgebäuden, die zum Teil seit Jahrzehnten nicht modernisiert wurden.';
+
+describe('Überarbeitete RSS-Artikel', () => {
+  beforeEach(() => resetFutureItems());
+
+  it('unterscheidet kleine Korrekturen von deutlichen Überarbeitungen', () => {
+    const base = fingerprint('Stadtrat beschließt Haushalt', ARTICLE);
+    // Tippfehler korrigiert
+    expect(isSignificantChange(base, fingerprint('Stadtrat beschließt Haushalt', ARTICLE.replace('Debatte', 'Debatten')))).toBe(false);
+    // kleine Korrekturen an verschiedenen Stellen bleiben unauffällig
+    const ws = ARTICLE.split(' ');
+    for (let i = 3; i < ws.length; i += 7) {
+      const fixed = [...ws.slice(0, i), ws[i] + 'n', ...ws.slice(i + 1)].join(' ');
+      expect(isSignificantChange(base, fingerprint('Stadtrat beschließt Haushalt', fixed))).toBe(false);
+    }
+    // nur Datum/Formatierung geändert
+    expect(isSignificantChange(base, fingerprint('Stadtrat beschließt  Haushalt', ARTICLE + ' '))).toBe(false);
+    // neuer Titel
+    expect(isSignificantChange(base, fingerprint('Stadtrat beschließt Rekordhaushalt – Opposition klagt', ARTICLE))).toBe(true);
+    // neuer Absatz
+    const extra =
+      ' Update: Inzwischen hat die Opposition angekündigt, gegen den Beschluss vor dem Verwaltungsgericht zu klagen. ' +
+      'Nach Ansicht ihrer Juristen verstößt die Neuverschuldung gegen die Gemeindeordnung, weil die Stadt bereits im ' +
+      'vergangenen Jahr die zulässige Grenze überschritten habe. Eine Entscheidung wird frühestens im Frühjahr erwartet.';
+    expect(isSignificantChange(base, fingerprint('Stadtrat beschließt Haushalt', ARTICLE + extra))).toBe(true);
+    // Text weitgehend umgeschrieben
+    const rewritten = ARTICLE.split('. ')
+      .map((x, i) => (i % 2 ? x : 'Nach Angaben der Verwaltung sollen die Mittel schrittweise bis zum Jahr 2030 fließen und regelmäßig überprüft werden'))
+      .join('. ');
+    expect(isSignificantChange(base, fingerprint('Stadtrat beschließt Haushalt', rewritten))).toBe(true);
+  });
+
+  it('meldet deutliche Überarbeitungen und rückt den Artikel wieder nach oben', () => {
+    const t0 = Date.now() - 5 * 3_600_000;
+    const orig = new Date(t0 - 600_000).toISOString();
+    const fp1 = fingerprint('Stadtrat beschließt Haushalt', ARTICLE);
+    expect(rssPosition('a', orig, fp1, t0)).toEqual({ sortAt: orig, shownAt: orig });
+    // Datum neu gesetzt, Inhalt gleich → bleibt
+    const t1 = t0 + 2 * 3_600_000;
+    expect(rssPosition('a', new Date(t1).toISOString(), fp1, t1).sortAt).toBe(orig);
+    // Deutlich überarbeitet → nach oben, ursprüngliches Datum bleibt sichtbar
+    const fp2 = fingerprint('Stadtrat beschließt Haushalt – Opposition will klagen', ARTICLE);
+    const r = rssPosition('a', new Date(t1).toISOString(), fp2, t1 + 60_000);
+    expect(r.revisedAt).toBe(new Date(t1).toISOString());
+    expect(r.sortAt).toBe(new Date(t1).toISOString());
+    expect(r.shownAt).toBe(orig);
+    // weitere Abrufe: bleibt an der neuen Stelle, springt nicht erneut
+    const t2 = t1 + 10 * 60_000;
+    expect(rssPosition('a', new Date(t2).toISOString(), fp2, t2).sortAt).toBe(new Date(t1).toISOString());
+    // gelesener Artikel gilt nach einer späteren Überarbeitung wieder als ungelesen
+    expect(isRssRead({ a: t1 - 1 }, { key: 'a', revisedAt: r.revisedAt })).toBe(false);
+    expect(isRssRead({ a: t1 + 1 }, { key: 'a', revisedAt: r.revisedAt })).toBe(true);
+  });
+
+  it('meldet einen Liveticker höchstens einmal pro Stunde', () => {
+    const t0 = Date.now() - 5 * 3_600_000;
+    rssPosition('live', new Date(t0).toISOString(), fingerprint('Ticker', ARTICLE), t0);
+    // nach 10 Minuten schon deutlich anders → noch zu früh
+    const t1 = t0 + 10 * 60_000;
+    expect(rssPosition('live', new Date(t1).toISOString(), fingerprint('Ticker: neue Lage', ARTICLE), t1).revisedAt).toBeUndefined();
+    // nach über einer Stunde → gemeldet
+    const t2 = t0 + 61 * 60_000;
+    expect(rssPosition('live', new Date(t2).toISOString(), fingerprint('Ticker: neue Lage', ARTICLE), t2).revisedAt).toBe(new Date(t2).toISOString());
+  });
+});
+

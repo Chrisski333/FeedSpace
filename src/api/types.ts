@@ -216,6 +216,8 @@ export interface UPost {
   /** Sortierzeitpunkt (bei Reposts: Zeitpunkt des Reposts) */
   sortAt: string;
   editedAt?: string;
+  /** RSS: Zeitpunkt der zuletzt erkannten deutlichen Überarbeitung */
+  revisedAt?: string;
   title?: string; // RSS-Artikel
   content: UContent;
   contentWarning?: string;

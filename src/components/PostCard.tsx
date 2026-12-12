@@ -7,7 +7,7 @@ import { usePost } from '../state/overrides';
 import { useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { useAccounts } from '../state/accounts';
-import { useRss } from '../state/rss';
+import { isRssRead, useRss } from '../state/rss';
 import { apiFamily, getClient } from '../api/registry';
 import { authorDomain } from '../lib/domains';
 import { accountDomain, blockDomainVia, isDomainMuted, toggleDomainMute } from '../lib/domainActions';
@@ -138,7 +138,7 @@ function PostCardInner({ post, focus, threadBelow, threadAbove, showSource, hide
   const openComposer = useUi((s) => s.openComposer);
   const source = useSourceInfo(post.sourceId);
   const accounts = useAccounts((s) => s.accounts);
-  const rssRead = useRss((s) => (post.protocol === 'rss' ? !!s.read[post.key] : false));
+  const rssRead = useRss((s) => (post.protocol === 'rss' ? isRssRead(s.read, post) : false));
   const rssSaved = useRss((s) => (post.protocol === 'rss' ? !!s.saved[post.key] : false));
   const markRead = useRss((s) => s.markRead);
   const [cwOpen, setCwOpen] = useState(settings.expandContentWarnings);

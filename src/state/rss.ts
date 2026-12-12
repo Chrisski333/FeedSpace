@@ -129,3 +129,9 @@ function prune(map: Record<string, number>): Record<string, number> {
   entries.sort((a, b) => b[1] - a[1]);
   return Object.fromEntries(entries.slice(0, MAX_READ));
 }
+
+/** Gelesen – es sei denn, der Artikel wurde danach überarbeitet (rückt dann wieder nach oben) */
+export function isRssRead(read: Record<string, number>, post: { key: string; revisedAt?: string }): boolean {
+  const at = read[post.key];
+  return !!at && !(post.revisedAt && Date.parse(post.revisedAt) > at);
+}

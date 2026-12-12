@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { effectiveSortAt, isFutureDated } from '../lib/futureItems';
+import { fingerprint, isFutureDated, rssPosition } from '../lib/futureItems';
 import type { Page, RssFeed, UMedia, UPost } from './types';
 import { fetchCrossOrigin, hostOf } from '../lib/http';
 import { htmlToText, sanitizeHtml } from '../lib/html';
@@ -399,13 +399,14 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
   const ytMedia = media.find((m) => m.mime === 'text/html' && detectEmbed(m.url));
   const key = `${feed.id}|${item.guid}`;
   const claimed = item.published ?? item.updated;
-  // Datumsgedächtnis: vordatierte, nachträglich verschobene und undatierte Einträge
-  const sortAt = effectiveSortAt(key, claimed);
-  const future = isFutureDated(claimed);
-  // Hat der Feed das Datum später neu gesetzt, zählt das ursprüngliche Datum; das neue gilt als Bearbeitung
-  const moved = !!claimed && !future && Date.parse(sortAt) < Date.parse(claimed) - 60_000;
-  const createdAt = !claimed || moved ? sortAt : claimed;
-  const editedAt = moved ? claimed : item.updated && item.published && item.updated !== item.published && !isFutureDated(item.updated) ? item.updated : undefined;
+  // Datumsgedächtnis: vordatierte, nachträglich verschobene, undatierte und überarbeitete Einträge
+  const pos = rssPosition(key, claimed, fingerprint(item.title, text));
+  const sortAt = pos.sortAt;
+  const createdAt = pos.shownAt ?? sortAt;
+  const editedAt =
+    pos.revisedAt ??
+    (item.updated && item.published && item.updated !== item.published && !isFutureDated(item.updated) && Date.parse(item.updated) > Date.parse(createdAt) ? item.updated : undefined);
+  const categories = item.categories.slice(0, 3).join(' · ');
   return {
     key,
     sourceId: feed.id,
@@ -423,6 +424,7 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
     createdAt,
     sortAt,
     editedAt,
+    revisedAt: pos.revisedAt,
     title: item.title || undefined,
     content: { html, text },
     media: ytMedia ? [] : media,
@@ -432,7 +434,7 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
     isReply: false,
     counts: { replies: 0, reposts: 0, likes: 0 },
     viewer: {},
-    reason: item.categories.slice(0, 3).join(' · ') || undefined,
+    reason: pos.revisedAt ? `Artikel überarbeitet${categories ? ` · ${categories}` : ''}` : categories || undefined,
   };
 }
 
