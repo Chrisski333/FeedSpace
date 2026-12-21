@@ -15,7 +15,7 @@ import { useSettings } from '../state/settings';
 import { errorMessage, toast } from '../state/ui';
 import { uid, nextColor, SOURCE_COLORS } from '../lib/id';
 import { networkOf } from '../lib/sources';
-import { CreateRssAccount, rssAccountPath } from './Rss';
+import { CreateRssAccount, RssAccountSettingsDialog, rssAccountPath } from './Rss';
 import { feedsOf, useRss } from '../state/rss';
 import { profilePath } from '../lib/routes';
 import { useTitle } from '../lib/hooks';
@@ -47,6 +47,7 @@ export function AccountsPage() {
 
   const { accounts: rssAccounts, feeds: rssFeeds, updateAccount: updateRss, removeAccount: removeRss, reorderAccounts } = useRss();
   const { ask, node: promptNode } = usePrompt();
+  const [rssSettings, setRssSettings] = useState<string | null>(null);
   const moveRss = (id: string, dir: -1 | 1) => {
     const ids = rssAccounts.map((a) => a.id);
     const i = ids.indexOf(id);
@@ -150,6 +151,8 @@ export function AccountsPage() {
                 </div>
                 <div className="s">
                   RSS-Konto · {n} {n === 1 ? 'Abo' : 'Abos'}
+                  {r.sortBy === 'received' ? ' · nach Empfangszeit' : ''}
+                  {r.reportRevisions === false ? ' · ohne Überarbeitungen' : ''}
                 </div>
               </div>
             </Link>
@@ -160,6 +163,7 @@ export function AccountsPage() {
                 menu.open(e, [
                   { icon: 'chevron-up', label: 'Nach oben', hidden: i === 0, onClick: () => moveRss(r.id, -1) },
                   { icon: 'chevron-down', label: 'Nach unten', hidden: i === rssAccounts.length - 1, onClick: () => moveRss(r.id, 1) },
+                  { icon: 'settings', label: 'Einstellungen …', onClick: () => setRssSettings(r.id) },
                   {
                     icon: 'edit',
                     label: 'Umbenennen …',
@@ -203,6 +207,7 @@ export function AccountsPage() {
           </button>
         </div>
       )}
+      {rssSettings && <RssAccountSettingsDialog accountId={rssSettings} onClose={() => setRssSettings(null)} />}
       {menu.node}
       {node}
       {promptNode}

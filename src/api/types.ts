@@ -111,6 +111,10 @@ export interface RssAccount {
   name: string;
   color: string;
   addedAt: string;
+  /** Reihenfolge: nach Datum der Einträge (Standard) oder nach Empfangszeit */
+  sortBy?: 'date' | 'received';
+  /** Deutlich überarbeitete Artikel wieder nach oben holen (Standard: ja) */
+  reportRevisions?: boolean;
 }
 
 export interface UAuthor {

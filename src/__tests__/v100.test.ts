@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MastodonClient } from '../api/mastodon';
 import type { Account, RssAccount, RssFeed } from '../api/types';
-import { effectiveSortAt, fingerprint, flushFutureItems, hashKey, isFutureDated, isSignificantChange, resetFutureItems, rssPosition } from '../lib/futureItems';
+import { effectiveSortAt, fingerprint, flushFutureItems, hashKey, isFeedKnown, isFutureDated, isSignificantChange, markFeedFetched, resetFutureItems, rssPosition } from '../lib/futureItems';
 import { isRssRead } from '../state/rss';
 import { toIso } from '../api/rss';
 import { feedsOf, migrateRss } from '../state/rss';
@@ -235,6 +235,58 @@ describe('Überarbeitete RSS-Artikel', () => {
     // nach über einer Stunde → gemeldet
     const t2 = t0 + 61 * 60_000;
     expect(rssPosition('live', new Date(t2).toISOString(), fingerprint('Ticker: neue Lage', ARTICLE), t2).revisedAt).toBe(new Date(t2).toISOString());
+  });
+});
+
+describe('Einstellungen je RSS-Konto', () => {
+  beforeEach(() => resetFutureItems());
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it('sortiert nach Empfangszeit: rückdatierte Artikel erscheinen oben, wenn sie entdeckt werden', () => {
+    const t0 = Date.now() - 5 * 3_600_000;
+    const old = iso(t0 - 3 * 86_400_000); // drei Tage alt, aber erst jetzt im Feed
+    expect(rssPosition('r1', old, undefined, t0, { sortBy: 'received' })).toEqual({ sortAt: iso(t0), shownAt: old });
+    // nach Datum stünde er drei Tage weiter unten
+    expect(rssPosition('r1', old, undefined, t0 + 60_000, { sortBy: 'date' }).sortAt).toBe(old);
+    // Vordatierte und neu datierte Artikel: Stelle bleibt die Empfangszeit
+    expect(rssPosition('r2', iso(t0 + 86_400_000), undefined, t0, { sortBy: 'received' }).sortAt).toBe(iso(t0));
+    expect(rssPosition('r1', iso(t0 + 3_600_000), undefined, t0 + 3_600_000, { sortBy: 'received' }).sortAt).toBe(iso(t0));
+  });
+
+  it('ordnet beim ersten Abruf eines Feeds den Bestand nach Datum ein', () => {
+    const t0 = Date.now() - 5 * 3_600_000;
+    expect(isFeedKnown('feedX')).toBe(false);
+    const a = iso(t0 - 86_400_000);
+    const b = iso(t0 - 2 * 86_400_000);
+    expect(rssPosition('feedX|a', a, undefined, t0, { sortBy: 'received', initial: true }).sortAt).toBe(a);
+    expect(rssPosition('feedX|b', b, undefined, t0, { sortBy: 'received', initial: true }).sortAt).toBe(b);
+    // vordatiert oder ohne Datum: auch beim ersten Abruf die Abrufzeit
+    expect(rssPosition('feedX|c', iso(t0 + 86_400_000), undefined, t0, { sortBy: 'received', initial: true }).sortAt).toBe(iso(t0));
+    markFeedFetched('feedX', t0);
+    expect(isFeedKnown('feedX')).toBe(true);
+    // danach: neue Einträge zählen ab ihrer Entdeckung
+    const t1 = t0 + 600_000;
+    expect(rssPosition('feedX|d', b, undefined, t1, { sortBy: 'received' }).sortAt).toBe(iso(t1));
+  });
+
+  it('meldet keine Überarbeitungen, wenn das abgeschaltet ist', () => {
+    const t0 = Date.now() - 5 * 3_600_000;
+    const orig = iso(t0 - 600_000);
+    rssPosition('q', orig, fingerprint('Titel', ARTICLE), t0, { reportRevisions: false });
+    const t1 = t0 + 2 * 3_600_000;
+    const r = rssPosition('q', iso(t1), fingerprint('Ganz neuer Titel', ARTICLE), t1, { reportRevisions: false });
+    expect(r).toEqual({ sortAt: orig, shownAt: orig });
+    // wieder eingeschaltet: die bereits übernommene Änderung wird nicht nachträglich gemeldet
+    expect(rssPosition('q', iso(t1), fingerprint('Ganz neuer Titel', ARTICLE), t1 + 60_000).revisedAt).toBeUndefined();
+  });
+
+  it('meldet Überarbeitungen auch beim Sortieren nach Empfangszeit', () => {
+    const t0 = Date.now() - 5 * 3_600_000;
+    rssPosition('w', iso(t0 - 600_000), fingerprint('Titel', ARTICLE), t0, { sortBy: 'received' });
+    const t1 = t0 + 2 * 3_600_000;
+    const r = rssPosition('w', iso(t0 - 600_000), fingerprint('Neuer Titel', ARTICLE), t1, { sortBy: 'received' });
+    expect(r.revisedAt).toBe(iso(t1));
+    expect(r.sortAt).toBe(iso(t1));
   });
 });
 

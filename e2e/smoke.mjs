@@ -790,6 +790,28 @@ await run('neu-100', { width: 1200, height: 860 }, 'light', async (page) => {
   await page.getByText('Nachrichten').first().waitFor();
   await shot(page, '34-konten-mit-rss');
 
+  // Einstellungen je RSS-Konto: Reihenfolge und Überarbeitungen
+  const optBtn = page.getByRole('button', { name: 'Optionen für Nachrichten' });
+  await optBtn.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await optBtn.click();
+  await page.getByRole('menuitem', { name: 'Einstellungen …' }).click();
+  await page.getByText('Einstellungen des RSS-Kontos').waitFor();
+  await page.getByLabel('Nach Empfangszeit').check();
+  await page.getByLabel('Überarbeitete Artikel melden').uncheck();
+  await shot(page, '34b-rss-konto-einstellungen');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await page.locator('.feed-row', { hasText: 'Nachrichten' }).getByText('nach Empfangszeit · ohne Überarbeitungen').waitFor();
+  const accSaved = await page.evaluate(() => JSON.parse(localStorage.getItem('fs.rss')).state.accounts.find((a) => a.name === 'Nachrichten'));
+  if (accSaved.sortBy !== 'received' || accSaved.reportRevisions !== false) throw new Error('RSS-Konto-Einstellungen nicht gespeichert');
+  // auch über die Seite des RSS-Kontos erreichbar
+  await page.locator('.feed-row', { hasText: 'Nachrichten' }).locator('a').first().click();
+  await page.locator('.page-header').getByRole('button', { name: 'Optionen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Einstellungen des Kontos …' }).click();
+  await page.getByLabel('Nach Empfangszeit').waitFor();
+  if (!(await page.getByLabel('Nach Empfangszeit').isChecked())) throw new Error('Einstellung im Dialog nicht übernommen');
+  await page.keyboard.press('Escape');
+
   // Viele RSS-Konten: Reiter sind seitlich erreichbar, Abo-Liste bis zum Ende scrollbar
   await go(page, '/rss');
   const tabs = page.locator('.page-header .tabs');

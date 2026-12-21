@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { RssFeed, UPost } from '../api/types';
 import { findFeeds, getRssPage, parseOpml, toOpml, invalidateRss, type FeedCandidate } from '../api/rss';
 import { Icon } from '../icons/Icon';
-import { feedsOf, useRss } from '../state/rss';
+import { feedsOf, rssOptionsFor, useRss } from '../state/rss';
 import { useSettings } from '../state/settings';
 import { errorMessage, toast, useUi } from '../state/ui';
 import { uid, nextColor } from '../lib/id';
@@ -12,6 +12,7 @@ import { hostOf } from '../lib/http';
 import { fullTime } from '../lib/time';
 import { cachedRssPost, rememberRssPost, sharePost, toggleBookmark } from '../lib/actions';
 import { useTitle } from '../lib/hooks';
+import { requestFeedRefresh } from '../lib/feedEvents';
 import { FeedView, toMergeSource } from '../components/Feed';
 import { Avatar, Empty, ErrorBox, Loading, Modal, PageHeader, Spinner, Tabs, useConfirm, useMenu, usePrompt } from '../components/ui';
 import { RichText } from '../components/RichText';
@@ -220,6 +221,7 @@ export function RssPage({ accountId }: { accountId?: string } = {}) {
   const [tab, setTab] = useState<string>('all');
   const [nonce, setNonce] = useState(0);
   const [adding, setAdding] = useState(params.get('add') === '1');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const menu = useMenu();
   const { confirm, node } = useConfirm();
   const prompt = usePrompt();
@@ -289,6 +291,7 @@ export function RssPage({ accountId }: { accountId?: string } = {}) {
       ...(account
         ? [
             { separator: true, label: '' },
+            { icon: 'settings', label: 'Einstellungen des Kontos …', onClick: () => setSettingsOpen(true) },
             { icon: 'edit', label: 'Konto umbenennen …', onClick: rename },
             { icon: 'trash', label: 'RSS-Konto entfernen …', danger: true, onClick: removeThis },
           ]
@@ -444,10 +447,89 @@ export function RssPage({ accountId }: { accountId?: string } = {}) {
           }}
         />
       )}
+      {settingsOpen && account && <RssAccountSettingsDialog accountId={account.id} onClose={() => setSettingsOpen(false)} />}
       {menu.node}
       {node}
       {prompt.node}
     </>
+  );
+}
+
+/** Einstellungen je RSS-Konto: Reihenfolge und Umgang mit überarbeiteten Artikeln */
+export function RssAccountSettingsDialog({ accountId, onClose }: { accountId: string; onClose: () => void }) {
+  const account = useRss((s) => s.accounts.find((a) => a.id === accountId));
+  const updateAccount = useRss((s) => s.updateAccount);
+  const [name, setName] = useState(account?.name ?? '');
+  const [sortBy, setSortBy] = useState<'date' | 'received'>(account?.sortBy ?? 'date');
+  const [reportRevisions, setReportRevisions] = useState(account?.reportRevisions !== false);
+  if (!account) return null;
+  const save = () => {
+    updateAccount(account.id, { name: name.trim() || account.name, sortBy, reportRevisions });
+    // Feeds mit den neuen Einstellungen neu einsortieren
+    invalidateRss();
+    requestFeedRefresh();
+    toast('Einstellungen gespeichert', 'success');
+    onClose();
+  };
+  const SORTS = [
+    {
+      id: 'date' as const,
+      label: 'Nach Datum der Artikel',
+      desc: 'Wie vom Feed angegeben. Vordatierte Artikel stehen bis zu ihrem Datum dort, wo sie entdeckt wurden; Artikel, deren Datum der Feed nur neu setzt, bleiben an ihrer Stelle.',
+    },
+    {
+      id: 'received' as const,
+      label: 'Nach Empfangszeit',
+      desc: 'Neue Artikel erscheinen oben, sobald FeedSpace sie abruft – auch wenn ihr Datum älter ist. So entgeht dir nichts, das ein Feed nachträglich oder rückdatiert veröffentlicht. Das Datum des Artikels wird weiterhin angezeigt.',
+    },
+  ];
+  return (
+    <Modal
+      title="Einstellungen des RSS-Kontos"
+      size="sm"
+      onClose={onClose}
+      footer={
+        <button className="btn primary" onClick={save}>
+          Speichern
+        </button>
+      }
+    >
+      <div className="modal-body">
+        <div className="field">
+          <label htmlFor="rss-acc-settings-name">Name</label>
+          <input id="rss-acc-settings-name" className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="bold" style={{ marginBottom: 6 }}>
+            Reihenfolge
+          </legend>
+          <div className="stack">
+            {SORTS.map((o) => (
+              <label key={o.id} className="row" style={{ alignItems: 'flex-start', cursor: 'pointer' }}>
+                <input type="radio" name="rss-sort" checked={sortBy === o.id} onChange={() => setSortBy(o.id)} style={{ marginTop: 4 }} />
+                <span>
+                  <span className="bold">{o.label}</span>
+                  <br />
+                  <span className="small muted">{o.desc}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className="row mt" style={{ alignItems: 'flex-start', cursor: 'pointer' }}>
+          <input type="checkbox" checked={reportRevisions} onChange={(e) => setReportRevisions(e.target.checked)} style={{ marginTop: 4 }} />
+          <span>
+            <span className="bold">Überarbeitete Artikel melden</span>
+            <br />
+            <span className="small muted">
+              Wird ein Artikel deutlich überarbeitet (neuer Titel oder spürbar geänderter Text), rückt er als „Artikel überarbeitet“ wieder nach oben und gilt wieder als
+              ungelesen – höchstens einmal pro Stunde. Kleine Korrekturen lösen das nicht aus. Abschalten, wenn ein Feed ständig Kleinigkeiten ändert.
+            </span>
+          </span>
+        </label>
+        <p className="hint">Die Einstellungen gelten für alle Feeds dieses Kontos – auch in kombinierten Feeds und Spalten.</p>
+      </div>
+    </Modal>
   );
 }
 
@@ -464,7 +546,7 @@ function MarkAllRead({ feeds, onDone }: { feeds: RssFeed[]; onDone: (keys: strin
           feeds.map(async (f) => {
             let cursor: string | undefined;
             for (let i = 0; i < 10; i++) {
-              const p = await getRssPage(f, cursor).catch(() => null);
+              const p = await getRssPage(f, cursor, undefined, rssOptionsFor(f)).catch(() => null);
               if (!p) break;
               keys.push(...p.items.map((x) => x.key));
               cursor = p.cursor;
@@ -539,7 +621,7 @@ export function ArticlePage() {
       if (!feed) throw new Error('Artikel nicht gefunden.');
       let cursor: string | undefined;
       for (let i = 0; i < 20; i++) {
-        const page = await getRssPage(feed, cursor);
+        const page = await getRssPage(feed, cursor, undefined, rssOptionsFor(feed));
         const hit = page.items.find((p) => p.key === k);
         if (hit) return hit;
         cursor = page.cursor;

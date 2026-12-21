@@ -6,7 +6,7 @@ import { MergedFeed, type MergeSource } from '../api/merge';
 import { getClient } from '../api/registry';
 import { getRssPage, invalidateRss } from '../api/rss';
 import { useAccounts } from '../state/accounts';
-import { feedsOf, isRssRead, useRss } from '../state/rss';
+import { feedsOf, isRssRead, rssOptionsFor, useRss } from '../state/rss';
 import { useSettings } from '../state/settings';
 import type { Mix, SourceRef } from '../state/mixes';
 import { sourceKey } from '../state/mixes';
@@ -60,7 +60,7 @@ export function toMergeSource(ref: SourceRef, server?: ServerFeedFilter): MergeS
       fetch: async (cursor) => {
         const feed = useRss.getState().feeds.find((f) => f.id === ref.feedId);
         if (!feed) return { items: [] };
-        return getRssPage(feed, cursor);
+        return getRssPage(feed, cursor, undefined, rssOptionsFor(feed));
       },
     };
   }

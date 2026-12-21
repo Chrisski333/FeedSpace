@@ -10,6 +10,8 @@
  *   als Datum einfach den Abrufzeitpunkt), bleibt der Eintrag an seiner alten
  *   Stelle – er taucht also nicht immer wieder oben im Feed auf.
  * - Einträge ganz ohne (lesbares) Datum stehen dort, wo sie entdeckt wurden.
+ * - Wahlweise (je RSS-Konto) wird nach Empfangszeit statt nach Datum sortiert:
+ *   Dann zählt, wann FeedSpace einen Eintrag zuerst abgerufen hat.
  * - Wird ein Eintrag dagegen inhaltlich deutlich überarbeitet (neuer Titel oder
  *   spürbar geänderter Text – erkannt über einen kleinen Fingerabdruck), rückt
  *   er als „überarbeitet“ wieder nach oben; höchstens einmal pro Stunde.
@@ -194,19 +196,36 @@ export interface RssPosition {
   revisedAt?: string;
 }
 
+/** Einstellungen je RSS-Konto */
+export interface RssPositionOptions {
+  /** 'date' (Standard): nach Datum des Eintrags; 'received': nach Zeitpunkt, zu dem FeedSpace ihn zuerst abgerufen hat */
+  sortBy?: 'date' | 'received';
+  /** Deutlich überarbeitete Einträge wieder nach oben holen (Standard: ja) */
+  reportRevisions?: boolean;
+  /**
+   * Erster Abruf dieses Feeds: Neue Einträge gelten dann als zu ihrem (vergangenen) Datum
+   * empfangen – sonst stünde beim Sortieren nach Empfangszeit der ganze Bestand eines frisch
+   * abonnierten Feeds gleichzeitig ganz oben.
+   */
+  initial?: boolean;
+}
+
 /**
  * Stelle eines RSS-Eintrags im Feed samt Überarbeitungen.
  * @param createdAt angegebenes Datum des Eintrags (undefined = keins)
  * @param fp Fingerabdruck des Inhalts (ohne: keine Erkennung von Überarbeitungen)
  */
-export function rssPosition(key: string, createdAt: string | undefined, fp?: Fingerprint, now = Date.now()): RssPosition {
+export function rssPosition(key: string, createdAt: string | undefined, fp?: Fingerprint, now = Date.now(), opts: RssPositionOptions = {}): RssPosition {
   const s = load();
   const k = hashKey(key);
   const parsed = createdAt ? Date.parse(createdAt) : NaN;
   const t = Number.isNaN(parsed) ? null : parsed;
+  const reportRevisions = opts.reportRevisions !== false;
   let rec = s[k];
   if (!rec) {
-    rec = s[k] = { s: now, d: t, ...(fp ? { f: fp } : {}) };
+    // Beim ersten Abruf eines Feeds zählt ein plausibles (vergangenes) Datum als Empfangszeit
+    const seen = opts.initial && t !== null && t <= now ? t : now;
+    rec = s[k] = { s: seen, d: t, ...(fp ? { f: fp } : {}) };
     scheduleSave();
   } else if (rec.d === -1) {
     // aus 1.0.0 übernommen: Datum jetzt nachtragen
@@ -217,22 +236,41 @@ export function rssPosition(key: string, createdAt: string | undefined, fp?: Fin
   const future = t !== null && t > now + TOLERANCE_MS;
   const moved = t !== null && !future && Date.parse(base) < t - 60_000;
   const shownAt = t === null || moved ? base : createdAt;
-  if (!fp || future) return { sortAt: base, shownAt };
+  // Stelle ohne Überarbeitungen: nach Datum oder nach Empfangszeit
+  const position = opts.sortBy === 'received' ? new Date(rec.s).toISOString() : base;
+  if (!fp || future) return { sortAt: position, shownAt };
   if (!rec.f) {
     // Eintrag aus älterer Version ohne Fingerabdruck: ab jetzt vergleichen
     rec.f = fp;
     scheduleSave();
-  } else if (isSignificantChange(rec.f, fp) && now - (rec.u ?? rec.s) >= UPDATE_COOLDOWN_MS) {
-    // Deutlich überarbeitet: wieder nach oben – zum vom Feed genannten Zeitpunkt, falls plausibel
-    rec.u = t !== null && t > (rec.u ?? rec.s) && t <= now + TOLERANCE_MS ? Math.min(t, now) : now;
-    rec.f = fp;
-    scheduleSave();
+  } else if (isSignificantChange(rec.f, fp)) {
+    if (!reportRevisions) {
+      // Abgeschaltet: neuen Stand still als Vergleichsbasis übernehmen
+      rec.f = fp;
+      scheduleSave();
+    } else if (now - (rec.u ?? rec.s) >= UPDATE_COOLDOWN_MS) {
+      // Deutlich überarbeitet: wieder nach oben – zum vom Feed genannten Zeitpunkt, falls plausibel
+      rec.u = t !== null && t > (rec.u ?? rec.s) && t <= now + TOLERANCE_MS ? Math.min(t, now) : now;
+      rec.f = fp;
+      scheduleSave();
+    }
   }
-  if (rec.u && rec.u > Date.parse(base)) {
+  if (reportRevisions && rec.u && rec.u > Date.parse(position)) {
     const revisedAt = new Date(rec.u).toISOString();
     return { sortAt: revisedAt, shownAt: rec.d !== null && rec.d > 0 && rec.d < rec.u ? new Date(rec.d).toISOString() : shownAt, revisedAt };
   }
-  return { sortAt: base, shownAt };
+  return { sortAt: position, shownAt };
+}
+
+/** Wurde dieser Feed schon einmal abgerufen? (für `initial`) */
+export function isFeedKnown(feedId: string): boolean {
+  return !!load()[hashKey(`feed|${feedId}`)];
+}
+
+/** Abruf eines Feeds vermerken (hält die Markierung frisch) */
+export function markFeedFetched(feedId: string, now = Date.now()) {
+  load()[hashKey(`feed|${feedId}`)] = { s: now, d: null };
+  scheduleSave();
 }
 
 /** Nur die Stelle im Feed (ohne Erkennung von Überarbeitungen) */

@@ -135,3 +135,10 @@ export function isRssRead(read: Record<string, number>, post: { key: string; rev
   const at = read[post.key];
   return !!at && !(post.revisedAt && Date.parse(post.revisedAt) > at);
 }
+
+/** Einstellungen des RSS-Kontos, zu dem ein Feed gehört */
+export function rssOptionsFor(feed: RssFeed): { sortBy?: 'date' | 'received'; reportRevisions?: boolean } {
+  const { accounts } = useRss.getState();
+  const acc = accounts.find((a) => a.id === feed.accountId) ?? accounts[0];
+  return { sortBy: acc?.sortBy, reportRevisions: acc?.reportRevisions };
+}

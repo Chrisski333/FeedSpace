@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { fingerprint, isFutureDated, rssPosition } from '../lib/futureItems';
+import { fingerprint, isFeedKnown, isFutureDated, markFeedFetched, rssPosition, type RssPositionOptions } from '../lib/futureItems';
 import type { Page, RssFeed, UMedia, UPost } from './types';
 import { fetchCrossOrigin, hostOf } from '../lib/http';
 import { htmlToText, sanitizeHtml } from '../lib/html';
@@ -386,7 +386,7 @@ export async function fetchFeed(url: string): Promise<ParsedFeed> {
 // Umwandlung in Beiträge
 // ---------------------------------------------------------------------------
 
-export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem): UPost {
+export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem, opts: RssPositionOptions = {}): UPost {
   const base = item.link ?? parsed.siteUrl ?? feed.url;
   const html = sanitizeHtml(item.html, { allowMedia: true, baseUrl: base });
   const text = htmlToText(html);
@@ -400,7 +400,7 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
   const key = `${feed.id}|${item.guid}`;
   const claimed = item.published ?? item.updated;
   // Datumsgedächtnis: vordatierte, nachträglich verschobene, undatierte und überarbeitete Einträge
-  const pos = rssPosition(key, claimed, fingerprint(item.title, text));
+  const pos = rssPosition(key, claimed, fingerprint(item.title, text), Date.now(), opts);
   const sortAt = pos.sortAt;
   const createdAt = pos.shownAt ?? sortAt;
   const editedAt =
@@ -442,15 +442,27 @@ export function itemToPost(feed: RssFeed, parsed: ParsedFeed, item: ParsedItem):
 const cache = new Map<string, { at: number; feed: ParsedFeed }>();
 const PAGE = 20;
 
-export async function getRssPage(feed: RssFeed, cursor?: string, maxAgeMs = 5 * 60_000): Promise<Page<UPost>> {
+/**
+ * Eine Seite eines RSS-Feeds.
+ * @param opts Einstellungen des RSS-Kontos (Sortierung, Überarbeitungen melden)
+ */
+export async function getRssPage(
+  feed: RssFeed,
+  cursor?: string,
+  maxAgeMs = 5 * 60_000,
+  opts: Omit<RssPositionOptions, 'initial'> = {},
+): Promise<Page<UPost>> {
   let entry = cache.get(feed.url);
   if (!entry || (!cursor && Date.now() - entry.at > maxAgeMs)) {
     entry = { at: Date.now(), feed: await fetchFeed(feed.url) };
     cache.set(feed.url, entry);
   }
+  // Erster Abruf überhaupt: Bestand des Feeds nach seinem Datum einordnen
+  const initial = !isFeedKnown(feed.id);
   const posts = entry.feed.items
-    .map((it) => itemToPost(feed, entry!.feed, it))
+    .map((it) => itemToPost(feed, entry!.feed, it, { ...opts, initial }))
     .sort((a, b) => Date.parse(b.sortAt) - Date.parse(a.sortAt));
+  markFeedFetched(feed.id);
   const offset = Number(cursor ?? 0);
   const slice = posts.slice(offset, offset + PAGE);
   return { items: slice, cursor: offset + PAGE < posts.length ? String(offset + PAGE) : undefined };
